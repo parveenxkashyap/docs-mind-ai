@@ -23,6 +23,13 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from datetime import datetime
 import time
 from langchain_community.document_loaders import PyPDFLoader
+from rag_utils import (
+    PLACEHOLDER_KEY,
+    classify_error_message,
+    export_chat_history,
+    format_docs,
+    validate_api_key,
+)
 
 # Constants
 CHUNK_SIZE = 1000
@@ -127,26 +134,30 @@ def handle_sidebar():
     # Sidebar for API key
     st.sidebar.header("🔑 Configuration")
 
+    env_key = os.getenv("GOOGLE_API_KEY", "")
+    default_key = st.session_state.get(
+        "api_key", "" if env_key == PLACEHOLDER_KEY else env_key
+    )
     api_key = st.sidebar.text_input(
         "Your Google Gemini API Key",
         type="password",
         placeholder="Enter your API key...",
         help="Your key is kept only in your current browser session.",
-        value=st.session_state.get("api_key", ""),
+        value=default_key,
     )
-    if api_key:
+    level, message = validate_api_key(api_key)
+    if level == "ok":
         st.session_state.api_key = api_key
-        if len(api_key) < 20:
-            st.sidebar.error("⚠️ This API key looks too short. Please check it.")
-        elif not api_key.startswith("AIza"):
-            st.sidebar.warning(
-                "⚠️ This doesn't look like a Google API key. Double-check it."
-            )
-        else:
-            os.environ["GOOGLE_API_KEY"] = api_key
-            st.sidebar.success("✅ API key set for this session")
+        os.environ["GOOGLE_API_KEY"] = api_key
+        st.sidebar.success(f"✅ {message}")
+    elif level == "warn":
+        st.session_state.api_key = api_key
+        st.sidebar.warning(f"⚠️ {message}")
+    elif level == "error":
+        st.session_state.api_key = api_key
+        st.sidebar.error(f"⚠️ {message}")
     else:
-        st.sidebar.info("💡 Enter your API key to start chatting")
+        st.sidebar.info(f"💡 {message}")
 
     st.sidebar.divider()
 
@@ -216,10 +227,7 @@ def handle_sidebar():
 
     if message_count > 0:
         st.sidebar.divider()
-        chat_text = ""
-        for msg in st.session_state.messages[1:]:  # Skip system message
-            role = "User" if isinstance(msg, HumanMessage) else "Assistant"
-            chat_text += f"{role}: {msg.content}\n\n"
+        chat_text = export_chat_history(st.session_state.messages)
 
         st.sidebar.download_button(
             "📥 Download Chat",
@@ -255,9 +263,9 @@ def handle_document_processing(uploaded_file=""):
                 progress_bar = st.progress(0)
                 status_text = st.empty()
 
+                tmp_file_path = None
                 try:
-
-                    # Step 1: Extract transcript
+                    # Step 1: Save uploaded document temporarily
                     status_text.text("🔄 Step 1/4: Saving document...")
                     progress_bar.progress(25)
 
@@ -270,10 +278,10 @@ def handle_document_processing(uploaded_file=""):
                     status_text.text("📄 Step 2/4: Loading document...")
                     progress_bar.progress(50)
 
-                    if uploaded_file.name.endswith(".pdf"):
+                    if uploaded_file.name.lower().endswith(".pdf"):
                         loader = PyPDFLoader(tmp_file_path)
                     else:  # txt file
-                        loader = TextLoader(tmp_file_path)
+                        loader = TextLoader(tmp_file_path, encoding="utf-8")
 
                     documents = loader.load()
 
@@ -285,6 +293,11 @@ def handle_document_processing(uploaded_file=""):
                         chunk_overlap=CHUNK_OVERLAP,
                     )
                     chunks = splitter.split_documents(documents)
+                    if not chunks:
+                        st.error(
+                            "❌ No readable text was found in this document. Please upload a text-based PDF or TXT file."
+                        )
+                        return
 
                     status_text.text("🧠 Step 4/4: Creating embeddings...")
                     progress_bar.progress(100)
@@ -297,21 +310,18 @@ def handle_document_processing(uploaded_file=""):
                     st.session_state["retriever"] = retriever
                     st.session_state["document_name"] = uploaded_file.name
 
-                    os.unlink(tmp_file_path)
                     progress_bar.empty()
                     status_text.empty()
 
                     st.success("✅ Document processed! Ready for questions.")
-                    time.sleep(2)
+                    time.sleep(1)
                     st.rerun()
 
                 except Exception as e:
                     st.error(f"❌ Error processing document: {str(e)}")
-
-
-def format_docs(retrieved_docs):
-    context_text = "\n\n".join(doc.page_content for doc in retrieved_docs)
-    return context_text
+                finally:
+                    if tmp_file_path and os.path.exists(tmp_file_path):
+                        os.unlink(tmp_file_path)
 
 
 @st.cache_resource()
@@ -410,18 +420,7 @@ def handle_user_input(chat_model, input_disabled: bool = False):
                     st.rerun()
 
                 except Exception as e:
-                    error_message = str(e).lower()
-                    if "not found" in error_message or "invalid" in error_message:
-                        error_msg = "❌ This model is not available. Please select a different model."
-                    elif "quota" in error_message or "limit" in error_message:
-                        error_msg = "📊 API quota exceeded. Please try again later or use a different model."
-                    elif "timeout" in error_message:
-                        error_msg = (
-                            "⏱️ Request timed out. Try a different model or try again."
-                        )
-                    else:
-                        error_msg = f"❌ An error occurred. Try selecting different model or check your api key:("
-
+                    error_msg = classify_error_message(e)
                     st.error(error_msg)
                     st.session_state.messages.append(AIMessage(content=error_msg))
             # st.rerun()
