@@ -426,27 +426,31 @@ def handle_user_input(chat_model, input_disabled: bool = False):
             # st.rerun()
 
 
-init_session_state()
-configure_page()
-center_app()
-selected_model, uploaded_file, user_api_key = handle_sidebar()
-if uploaded_file:
-    st.success(f"✅ File uploaded: {uploaded_file.name}")
-    st.info(f"📊 Size: {uploaded_file.size} bytes")
+def main() -> None:
+    init_session_state()
+    configure_page()
+    center_app()
+    selected_model, uploaded_file, user_api_key = handle_sidebar()
+    if uploaded_file:
+        st.success(f"✅ File uploaded: {uploaded_file.name}")
+        st.info(f"📊 Size: {uploaded_file.size} bytes")
 
-handle_document_processing(uploaded_file)
-chat_model = None
-if user_api_key:
-    # Ensure env var is set for the underlying client
-    os.environ["GOOGLE_API_KEY"] = user_api_key
-    chat_model = get_chat_model(selected_model, user_api_key)
+    handle_document_processing(uploaded_file)
+    chat_model = None
+    if user_api_key:
+        # Ensure env var is set for the underlying client
+        os.environ["GOOGLE_API_KEY"] = user_api_key
+        chat_model = get_chat_model(selected_model, user_api_key)
+
+    display_chat_messages()
+
+    if chat_model is None:
+        st.warning(
+            "Please enter your Google Gemini API key in the sidebar to start chatting."
+        )
+
+    handle_user_input(chat_model, input_disabled=(chat_model is None))
 
 
-display_chat_messages()
-
-if chat_model is None:
-    st.warning(
-        "Please enter your Google Gemini API key in the sidebar to start chatting."
-    )
-
-handle_user_input(chat_model, input_disabled=(chat_model is None))
+if __name__ == "__main__":
+    main()
