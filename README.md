@@ -2,12 +2,13 @@
 
 > Transform any document into an interactive AI conversation using RAG (Retrieval Augmented Generation)
 
+[![CI](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-v3.11+-blue.svg)
 ![Streamlit](https://img.shields.io/badge/streamlit-v1.32+-red.svg)
 ![LangChain](https://img.shields.io/badge/langchain-latest-green.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Last Commit](https://img.shields.io/github/last-commit/parveenxkashyap/docs-mind-ai)
-[![Live Demo](https://img.shields.io/badge/demo-online-green.svg)]([http](https://docs-mind-ai.streamlit.app/))
+[![Live Demo](https://img.shields.io/badge/demo-online-green.svg)](https://docs-mind-ai.streamlit.app/)
 
 ## 🎯 Overview
 
