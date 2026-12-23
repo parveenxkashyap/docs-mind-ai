@@ -33,3 +33,13 @@ def test_classify_error_message():
     assert "quota exceeded" in rag_utils.classify_error_message(RuntimeError("Quota limit hit"))
     assert "timed out" in rag_utils.classify_error_message(TimeoutError("Request timeout"))
     assert "check your API key" in rag_utils.classify_error_message(RuntimeError("Unknown"))
+
+
+def test_format_sources_deduplicates_and_formats_pages():
+    docs = [
+        SimpleNamespace(metadata={"page": 0}),
+        SimpleNamespace(metadata={"page": 2}),
+        SimpleNamespace(metadata={"page": 0}),
+        SimpleNamespace(metadata={"source": "/tmp/notes.txt"}),
+    ]
+    assert rag_utils.format_sources(docs) == ["Page 1", "Page 3", "notes.txt"]

@@ -21,6 +21,24 @@ def format_docs(retrieved_docs: Iterable) -> str:
     return "\n\n".join(doc.page_content for doc in retrieved_docs)
 
 
+def format_sources(retrieved_docs: Iterable) -> list[str]:
+    """Return deduplicated human-readable source labels (e.g., 'Page 3') from retrieved docs."""
+    seen: set[str] = set()
+    labels: list[str] = []
+    for doc in retrieved_docs:
+        meta = getattr(doc, "metadata", {}) or {}
+        if "page" in meta and isinstance(meta["page"], int):
+            label = f"Page {meta['page'] + 1}"
+        elif meta.get("source"):
+            label = str(meta["source"]).replace("\\", "/").rsplit("/", 1)[-1]
+        else:
+            label = "Document chunk"
+        if label not in seen:
+            seen.add(label)
+            labels.append(label)
+    return labels
+
+
 def export_chat_history(messages: list) -> str:
     """Format non-system chat messages as plain text for download."""
     lines: list[str] = []

@@ -28,6 +28,7 @@ from rag_utils import (
     classify_error_message,
     export_chat_history,
     format_docs,
+    format_sources,
     validate_api_key,
 )
 
@@ -405,9 +406,15 @@ def handle_user_input(chat_model, input_disabled: bool = False):
 
                     # Remove cursor and display final response
                     if full_response and full_response.strip():
-                        message_placeholder.markdown(full_response)
+                        sources = format_sources(retrieved_docs)
+                        display_text = (
+                            f"{full_response}\n\n*Sources: {', '.join(sources)}*"
+                            if sources
+                            else full_response
+                        )
+                        message_placeholder.markdown(display_text)
                         st.session_state.messages.append(
-                            AIMessage(content=full_response)
+                            AIMessage(content=display_text)
                         )
                     else:
                         error_msg = (
