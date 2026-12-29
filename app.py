@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 from typing import Any
 
 _APP_DIR = str(Path(__file__).resolve().parent)
@@ -21,6 +22,7 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 import agents
 import rag_utils
@@ -51,6 +53,8 @@ STARTER_PROMPTS = [
     "Identify important terms, constraints, or caveats mentioned.",
 ]
 
+DAG_HEIGHT = 248
+
 load_dotenv()
 
 try:
@@ -59,14 +63,24 @@ except RuntimeError:
     asyncio.set_event_loop(asyncio.new_event_loop())
 
 
+def _get_demo_bundle() -> dict[str, Any]:
+    """Load the bundled zero-key sample workspace JSON once per session."""
+    if "_demo_bundle" not in st.session_state:
+        st.session_state._demo_bundle = rag_utils.load_demo_workspace()
+    return st.session_state._demo_bundle
+
+
 def init_session_state() -> None:
     st.session_state.setdefault("messages", [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)])
     st.session_state.setdefault("sources_by_msg", {})
     st.session_state.setdefault("index_stats", None)
     st.session_state.setdefault("doc_details", [])
     st.session_state.setdefault("doc_manifest", [])
+    st.session_state.setdefault("chunk_records", [])
     st.session_state.setdefault("vector_store", None)
-    st.session_state.setdefault("studio_mode", "Quick Q&A")
+    st.session_state.setdefault("studio_mode", "Multi-Agent Studio")
+    st.session_state.setdefault("demo_mode", False)
+    st.session_state.setdefault("active_query", "")
     st.session_state.setdefault("chunk_size", CHUNK_SIZE)
     st.session_state.setdefault("chunk_overlap", CHUNK_OVERLAP)
     st.session_state.setdefault("retriever_k", RETRIEVER_K)
@@ -78,6 +92,9 @@ def init_session_state() -> None:
     st.session_state.setdefault("active_citation", None)
     st.session_state.setdefault("follow_ups", [])
     st.session_state.setdefault("agent_pipeline_state", ui_theme.default_pipeline_state())
+    st.session_state.setdefault("agent_pipeline_status", "READY")
+    st.session_state.setdefault("agent_pipeline_elapsed_ms", None)
+    st.session_state.setdefault("agent_pipeline_revisions", 0)
     st.session_state.setdefault("agent_trace_log", [])
     st.session_state.setdefault("agent_runs_by_msg", {})
     st.session_state.setdefault("latest_agent_result", None)
@@ -95,19 +112,191 @@ def configure_page() -> None:
 def reset_session_docs() -> None:
     st.session_state.pop("retriever", None)
     st.session_state.vector_store = None
+    st.session_state.demo_mode = False
     st.session_state.index_stats = None
     st.session_state.doc_details = []
     st.session_state.doc_manifest = []
+    st.session_state.chunk_records = []
     st.session_state.doc_filter = []
     st.session_state.indexed_chunk_config = None
     st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
     st.session_state.sources_by_msg = {}
     st.session_state.follow_ups = []
     st.session_state.active_citation = None
+    st.session_state.active_query = ""
     st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
+    st.session_state.agent_pipeline_status = "READY"
+    st.session_state.agent_pipeline_elapsed_ms = None
+    st.session_state.agent_pipeline_revisions = 0
     st.session_state.agent_trace_log = []
     st.session_state.agent_runs_by_msg = {}
     st.session_state.latest_agent_result = None
+
+
+def _apply_orchestration_result(
+    result: agents.OrchestrationResult,
+    append_messages: bool = True,
+) -> None:
+    """Populate session state from a live or replayed OrchestrationResult."""
+    state = ui_theme.default_pipeline_state()
+    trace_log: list[dict[str, Any]] = []
+    now_ts = datetime.now().strftime("%H:%M:%S")
+
+    for step in result.steps:
+        node_id = ui_theme.AGENT_ROLE_TO_NODE.get(step.agent, "router")
+        state[node_id] = {"status": step.status, "meta": step.summary}
+        trace_log.append(
+            {
+                "agent": step.label,
+                "color": agents.AGENT_COLORS.get(step.agent, "#22D3EE"),
+                "time": now_ts,
+                "duration_ms": step.duration_ms,
+                "summary": step.summary,
+            }
+        )
+    for h in result.handoffs:
+        trace_log.append(
+            {
+                "agent": f"{h.from_agent} → {h.to_agent}",
+                "color": agents.AGENT_COLORS.get(h.from_agent, "#818CF8"),
+                "time": now_ts,
+                "summary": h.summary,
+            }
+        )
+
+    st.session_state.agent_pipeline_state = state
+    st.session_state.agent_pipeline_status = result.review.verdict
+    st.session_state.agent_pipeline_elapsed_ms = result.total_duration_ms
+    st.session_state.agent_pipeline_revisions = result.revisions_used
+    st.session_state.agent_trace_log = trace_log
+    st.session_state.latest_agent_result = result
+    st.session_state.active_query = result.question
+    st.session_state.follow_ups = result.follow_ups
+
+    if append_messages:
+        st.session_state.messages.append(HumanMessage(content=result.question))
+        st.session_state.messages.append(AIMessage(content=result.final_markdown))
+        msg_idx = len(st.session_state.messages) - 1
+        st.session_state.sources_by_msg[msg_idx] = [
+            {
+                "source_id": item.source_id,
+                "label": item.display_label(),
+                "excerpt": " ".join(item.text.split())[:340] + ("..." if len(item.text) > 340 else ""),
+                "score": item.score,
+                "chunk_id": item.chunk_id,
+                "matched_query": item.matched_query,
+            }
+            for item in result.evidence
+        ]
+        st.session_state.agent_runs_by_msg[msg_idx] = {
+            "title": result.title,
+            "intent": result.intent,
+            "evidence_count": len(result.evidence),
+            "revisions_used": result.revisions_used,
+            "total_duration_ms": result.total_duration_ms,
+            "review": {
+                "verdict": result.review.verdict,
+                "grounding_score": result.review.grounding_score,
+                "issues": result.review.issues,
+            },
+            "steps": [
+                {
+                    "agent": s.agent,
+                    "label": s.label,
+                    "status": s.status,
+                    "duration_ms": s.duration_ms,
+                    "summary": s.summary,
+                }
+                for s in result.steps
+            ],
+            "handoffs": [
+                {"from_agent": h.from_agent, "to_agent": h.to_agent, "summary": h.summary}
+                for h in result.handoffs
+            ],
+        }
+        if st.session_state.sources_by_msg[msg_idx]:
+            st.session_state.active_citation = st.session_state.sources_by_msg[msg_idx][0]
+
+
+def launch_demo_workspace(replay_id: str = "revise_loop", animate: bool = False) -> None:
+    """Activate the zero-key Demo Workspace and load a pre-recorded orchestration replay."""
+    bundle = _get_demo_bundle()
+    chunks = bundle["chunks"]
+    docs_meta = []
+    for doc in bundle["documents"]:
+        doc_chunks = [c for c in chunks if c["doc_name"] == doc["name"]]
+        chars = sum(len(c["text"]) for c in doc_chunks)
+        docs_meta.append(
+            {
+                "name": doc["name"],
+                "ext": doc["ext"],
+                "size_kb": float(doc.get("size_kb", 0.0)),
+                "pages": int(doc.get("pages", 1)),
+                "chunks": len(doc_chunks),
+                "chars": chars,
+                "hash": doc.get("hash", ""),
+            }
+        )
+
+    st.session_state.demo_mode = True
+    st.session_state.studio_mode = "Multi-Agent Studio"
+    st.session_state.vector_store = None
+    st.session_state.doc_details = docs_meta
+    st.session_state.chunk_records = chunks
+    st.session_state.doc_manifest = [
+        {"name": d["name"], "status": "ok", "chunks": d["chunks"], "deduped": 0}
+        for d in docs_meta
+    ]
+    st.session_state.index_stats = {
+        "files": [d["name"] for d in docs_meta],
+        "pages": sum(d["pages"] for d in docs_meta),
+        "chunks": len(chunks),
+        "deduped": 0,
+    }
+    st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
+    st.session_state.sources_by_msg = {}
+    st.session_state.agent_runs_by_msg = {}
+    st.session_state.active_citation = None
+
+    replay_dict = next(
+        (r for r in bundle["replays"] if r.get("id") == replay_id),
+        bundle["replays"][0],
+    )
+    result = agents.orchestration_result_from_dict(replay_dict)
+    if animate:
+        # Step briefly through the live DAG animation before settling
+        dag_slot = st.empty()
+        anim_state = ui_theme.default_pipeline_state()
+        for step in result.steps:
+            node_id = ui_theme.AGENT_ROLE_TO_NODE.get(step.agent, "router")
+            anim_state[node_id] = {"status": "running", "meta": step.summary}
+            with dag_slot:
+                components.html(
+                    ui_theme.render_agent_dag_html(
+                        anim_state,
+                        "RUNNING",
+                        None,
+                        revisions_used=(1 if step.status == "revised" else 0),
+                    ),
+                    height=DAG_HEIGHT,
+                    scrolling=False,
+                )
+            time.sleep(0.18)
+            anim_state[node_id] = {"status": step.status, "meta": step.summary}
+        dag_slot.empty()
+
+    _apply_orchestration_result(result, append_messages=True)
+
+
+def run_demo_replay(replay_id: str) -> None:
+    """Append another pre-recorded orchestration replay while staying in Demo Mode."""
+    bundle = _get_demo_bundle()
+    replay_dict = next(
+        (r for r in bundle["replays"] if r.get("id") == replay_id),
+        bundle["replays"][0],
+    )
+    result = agents.orchestration_result_from_dict(replay_dict)
+    _apply_orchestration_result(result, append_messages=True)
 
 
 def handle_sidebar() -> tuple[str, str | None]:
@@ -122,7 +311,7 @@ def handle_sidebar() -> tuple[str, str | None]:
         "Gemini API Key",
         type="password",
         placeholder="AIza...",
-        help="Stored only in your current browser session (never written to process env).",
+        help="Optional for Demo Workspace. Stored only in your current session.",
         value=default_key,
     )
 
@@ -146,7 +335,7 @@ def handle_sidebar() -> tuple[str, str | None]:
         "Model",
         AVAILABLE_MODELS,
         index=0,
-        help="Gemini model used for response synthesis.",
+        help="Gemini model used for live synthesis (BYOK).",
     )
     st.session_state.model = selected_model
 
@@ -187,9 +376,10 @@ def handle_sidebar() -> tuple[str, str | None]:
 
     stats = st.session_state.index_stats
     if stats:
+        mode_tag = "DEMO" if st.session_state.demo_mode else "LIVE"
         st.sidebar.divider()
         st.sidebar.caption(
-            f"KNOWLEDGE BASE · {len(stats['files'])} file(s) · {stats['chunks']} chunks"
+            f"{mode_tag} CORPUS · {len(stats['files'])} file(s) · {stats['chunks']} chunks"
         )
 
     st.sidebar.divider()
@@ -200,9 +390,13 @@ def handle_sidebar() -> tuple[str, str | None]:
             st.session_state.sources_by_msg = {}
             st.session_state.follow_ups = []
             st.session_state.active_citation = None
+            st.session_state.active_query = ""
             st.session_state.agent_trace_log = []
             st.session_state.agent_runs_by_msg = {}
             st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
+            st.session_state.agent_pipeline_status = "READY"
+            st.session_state.agent_pipeline_elapsed_ms = None
+            st.session_state.agent_pipeline_revisions = 0
             st.session_state.latest_agent_result = None
             st.rerun()
     with col2:
@@ -244,6 +438,7 @@ def handle_sidebar() -> tuple[str, str | None]:
             use_container_width=True,
         )
 
+    st.sidebar.html(ui_theme.render_sidebar_links())
     return selected_model, (st.session_state.get("api_key") or None)
 
 
@@ -259,6 +454,7 @@ def index_uploaded_files(uploaded_files) -> None:
     chunk_size = int(st.session_state.chunk_size)
     chunk_overlap = int(st.session_state.chunk_overlap)
     all_lc_docs: list[Document] = []
+    all_chunk_records: list[dict[str, Any]] = []
     doc_details: list[dict[str, Any]] = []
     doc_manifest: list[dict[str, Any]] = []
     seen_hashes: set[str] = set()
@@ -329,6 +525,20 @@ def index_uploaded_files(uploaded_files) -> None:
                             meta["page"] = rec.page
                             meta["page_indexed"] = True
                         all_lc_docs.append(Document(page_content=rec.text, metadata=meta))
+                        all_chunk_records.append(
+                            {
+                                "chunk_id": rec.chunk_id,
+                                "doc_name": rec.doc_name,
+                                "doc_hash": rec.doc_hash,
+                                "file_type": rec.file_type,
+                                "page": rec.page,
+                                "section": rec.section,
+                                "chunk_index": rec.chunk_index,
+                                "total_chunks": rec.total_chunks,
+                                "token_estimate": rec.token_estimate,
+                                "text": rec.text,
+                            }
+                        )
 
                     doc_details.append(
                         {
@@ -363,6 +573,7 @@ def index_uploaded_files(uploaded_files) -> None:
                 google_api_key=user_api_key,
             )
             vector_store = FAISS.from_documents(all_lc_docs, embeddings)
+            st.session_state.demo_mode = False
             st.session_state.vector_store = vector_store
             st.session_state["retriever"] = vector_store.as_retriever(
                 search_type="similarity",
@@ -370,6 +581,7 @@ def index_uploaded_files(uploaded_files) -> None:
             )
             st.session_state.doc_details = doc_details
             st.session_state.doc_manifest = doc_manifest
+            st.session_state.chunk_records = all_chunk_records
             st.session_state.indexed_chunk_config = (chunk_size, chunk_overlap)
             st.session_state.index_stats = {
                 "files": [d["name"] for d in doc_details],
@@ -383,6 +595,10 @@ def index_uploaded_files(uploaded_files) -> None:
             st.session_state.active_citation = None
             st.session_state.agent_runs_by_msg = {}
             st.session_state.latest_agent_result = None
+            st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
+            st.session_state.agent_pipeline_status = "READY"
+            st.session_state.agent_pipeline_elapsed_ms = None
+            st.session_state.agent_pipeline_revisions = 0
             st.rerun()
         except Exception as exc:
             safe_msg = rag_utils.classify_error_message(exc)
@@ -459,6 +675,7 @@ def retrieve_scored_chunks(
                 "score": round(score, 4),
                 "text": doc.page_content,
                 "doc": doc,
+                "matched_query": query,
             }
         )
 
@@ -502,15 +719,14 @@ def retrieve_scored_chunks(
         if item.get("section"):
             parts.append(str(item["section"]))
         item["label"] = " · ".join(parts)
-        item["excerpt"] = " ".join(item["text"].split())[:320] + (
-            "..." if len(item["text"]) > 320 else ""
+        item["excerpt"] = " ".join(item["text"].split())[:340] + (
+            "..." if len(item["text"]) > 340 else ""
         )
     return selected
 
 
 def _build_llm_callable(model_name: str, api_key: str):
     def _call(system_prompt: str, user_prompt: str, temperature: float, role_name: str) -> str:
-        # Keep model choice consistent while honoring per-role temperature
         llm = get_chat_model(model_name, api_key, temperature=temperature)
         prompt = ChatPromptTemplate.from_messages(
             [("system", "{sys}"), ("human", "{usr}")]
@@ -522,23 +738,28 @@ def _build_llm_callable(model_name: str, api_key: str):
 
 
 def render_citation_inspector() -> None:
-    st.caption("CITATION INSPECTOR")
     active = st.session_state.get("active_citation")
+    highlight_q = (
+        (active.get("matched_query") if isinstance(active, dict) else None)
+        or st.session_state.get("active_query")
+        or ""
+    )
     if active:
         st.html(
             ui_theme.render_citation_card(
                 label=f"[{active.get('source_id', 'S')}] {active.get('label', 'Source')}",
                 excerpt=active.get("excerpt", ""),
                 score=active.get("score"),
+                query=highlight_q,
             )
         )
     else:
         st.html(
-            '<div class="dm-bento-card">'
-            '<div class="dm-metric-label">No source selected</div>'
-            '<div class="dm-metric-sub" style="margin-top:6px;">'
-            'Click any citation chip beneath an answer to inspect the exact grounded passage here.'
-            '</div></div>'
+            ui_theme.render_empty_state(
+                "No passage selected",
+                "Click any [Sx] citation chip beneath an answer to inspect the exact grounded passage with highlighted query terms.",
+                badge="EVIDENCE",
+            )
         )
 
     latest_sources = None
@@ -547,8 +768,8 @@ def render_citation_inspector() -> None:
             latest_sources = st.session_state.sources_by_msg[idx]
             break
     if latest_sources:
-        st.caption(f"LATEST CITED ({len(latest_sources)})")
-        for s_idx, entry in enumerate(latest_sources[:6]):
+        st.caption(f"ACTIVE EVIDENCE PACK ({len(latest_sources)})")
+        for s_idx, entry in enumerate(latest_sources[:7]):
             label = entry.get("label", "Source") if isinstance(entry, dict) else entry[0]
             sid = entry.get("source_id", f"S{s_idx+1}") if isinstance(entry, dict) else f"S{s_idx+1}"
             if st.button(f"{sid} · {label}", key=f"insp_{sid}_{s_idx}", use_container_width=True):
@@ -572,14 +793,16 @@ def render_message_sources(msg_idx: int, snippets: list) -> None:
         if isinstance(entry, dict):
             sid = entry.get("source_id", f"S{s_idx+1}")
             label = entry.get("label", "Source")
-            chip_text = f"{sid} · {label[:22]}"
             payload = entry
         else:
             sid = f"S{s_idx+1}"
             label = entry[0]
-            chip_text = f"{sid} · {label[:22]}"
             payload = {"source_id": sid, "label": entry[0], "excerpt": entry[1]}
-        if col.button(chip_text, key=f"cite_{msg_idx}_{s_idx}", use_container_width=True):
+        short_lbl = label.split(" · ")[0]
+        if len(short_lbl) > 14:
+            short_lbl = short_lbl[:13] + "…"
+        chip_text = f"{sid} · {short_lbl}"
+        if col.button(chip_text, key=f"cite_{msg_idx}_{s_idx}", use_container_width=True, help=label):
             st.session_state.active_citation = payload
             st.rerun()
 
@@ -631,6 +854,7 @@ def display_chat_messages(show_agent_meta: bool = False) -> None:
 
 def run_quick_qa_turn(prompt: str, model_name: str, api_key: str) -> None:
     st.session_state.messages.append(HumanMessage(content=prompt))
+    st.session_state.active_query = prompt
     with st.chat_message("user"):
         st.write(prompt)
 
@@ -646,7 +870,7 @@ def run_quick_qa_turn(prompt: str, model_name: str, api_key: str) -> None:
                         "I could not find relevant passages meeting the minimum relevance threshold. "
                         "Try lowering 'Min Relevance' in Retrieval Settings or rephrasing your question."
                     )
-                    st.warning(no_ctx)
+                    st.html(ui_theme.render_alert(no_ctx, level="warn"))
                     st.session_state.messages.append(AIMessage(content=no_ctx))
                     st.rerun()
                     return
@@ -685,6 +909,7 @@ def run_quick_qa_turn(prompt: str, model_name: str, api_key: str) -> None:
                             "excerpt": c["excerpt"],
                             "score": c["score"],
                             "chunk_id": c["chunk_id"],
+                            "matched_query": prompt,
                         }
                         for c in scored_chunks
                     ]
@@ -706,13 +931,30 @@ def run_multi_agent_turn(
     prompt: str,
     model_name: str,
     api_key: str,
-    pipeline_slot,
-    feed_slot,
+    dag_slot,
 ) -> None:
     st.session_state.messages.append(HumanMessage(content=prompt))
+    st.session_state.active_query = prompt
     st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
+    st.session_state.agent_pipeline_status = "RUNNING"
+    st.session_state.agent_pipeline_elapsed_ms = None
+    st.session_state.agent_pipeline_revisions = 0
     st.session_state.agent_trace_log = []
-    pipeline_slot.html(ui_theme.render_pipeline(st.session_state.agent_pipeline_state, "RUNNING"))
+
+    def _refresh_dag(status: str, elapsed: int | None = None, revs: int = 0) -> None:
+        with dag_slot:
+            components.html(
+                ui_theme.render_agent_dag_html(
+                    st.session_state.agent_pipeline_state,
+                    status,
+                    elapsed,
+                    revisions_used=revs,
+                ),
+                height=DAG_HEIGHT,
+                scrolling=False,
+            )
+
+    _refresh_dag("RUNNING")
 
     def _on_event(event_type: str, payload: dict[str, Any]) -> None:
         state = st.session_state.agent_pipeline_state
@@ -720,7 +962,7 @@ def run_multi_agent_turn(
         if event_type == "step_start":
             node_id = ui_theme.AGENT_ROLE_TO_NODE.get(payload["agent"], "router")
             state[node_id] = {"status": "running", "meta": payload.get("meta", "Working...")}
-            pipeline_slot.html(ui_theme.render_pipeline(state, "RUNNING"))
+            _refresh_dag("RUNNING")
         elif event_type == "step_done":
             step = payload["step"]
             node_id = ui_theme.AGENT_ROLE_TO_NODE.get(step.agent, "router")
@@ -734,8 +976,7 @@ def run_multi_agent_turn(
                     "summary": step.summary,
                 }
             )
-            pipeline_slot.html(ui_theme.render_pipeline(state, "RUNNING"))
-            feed_slot.html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
+            _refresh_dag("RUNNING")
         elif event_type == "handoff":
             h = payload["handoff"]
             st.session_state.agent_trace_log.append(
@@ -746,7 +987,6 @@ def run_multi_agent_turn(
                     "summary": h.summary,
                 }
             )
-            feed_slot.html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
 
     cfg = agents.OrchestrationConfig(
         k_per_query=int(st.session_state.retriever_k),
@@ -765,22 +1005,17 @@ def run_multi_agent_turn(
             config=cfg,
             on_event=_on_event,
         )
-        pipeline_slot.html(
-            ui_theme.render_pipeline(
-                st.session_state.agent_pipeline_state,
-                result.review.verdict,
-                result.total_duration_ms,
-            )
-        )
+        _apply_orchestration_result(result, append_messages=False)
         st.session_state.messages.append(AIMessage(content=result.final_markdown))
         msg_idx = len(st.session_state.messages) - 1
         st.session_state.sources_by_msg[msg_idx] = [
             {
                 "source_id": item.source_id,
                 "label": item.display_label(),
-                "excerpt": " ".join(item.text.split())[:320] + ("..." if len(item.text) > 320 else ""),
+                "excerpt": " ".join(item.text.split())[:340] + ("..." if len(item.text) > 340 else ""),
                 "score": item.score,
                 "chunk_id": item.chunk_id,
+                "matched_query": item.matched_query,
             }
             for item in result.evidence
         ]
@@ -810,14 +1045,13 @@ def run_multi_agent_turn(
                 for h in result.handoffs
             ],
         }
-        st.session_state.latest_agent_result = result
-        st.session_state.follow_ups = result.follow_ups
         if st.session_state.sources_by_msg[msg_idx]:
             st.session_state.active_citation = st.session_state.sources_by_msg[msg_idx][0]
         st.rerun()
     except Exception as exc:
         err_msg = rag_utils.classify_error_message(exc)
-        pipeline_slot.html(ui_theme.render_pipeline(st.session_state.agent_pipeline_state, "ERROR"))
+        st.session_state.agent_pipeline_status = "ERROR"
+        _refresh_dag("ERROR")
         st.html(ui_theme.render_alert(err_msg, level="error"))
         st.session_state.messages.append(AIMessage(content=err_msg))
 
@@ -825,7 +1059,18 @@ def run_multi_agent_turn(
 def render_knowledge_base_tab() -> None:
     doc_details = st.session_state.doc_details
     if not doc_details:
-        st.info("Upload and index PDF, Markdown, or TXT documents to view corpus health and analytics.")
+        st.html(
+            ui_theme.render_empty_state(
+                "Your Knowledge Base is empty",
+                "Launch the zero-key Demo Workspace to inspect pre-indexed chunks, token distributions, and analytics—or upload PDF, Markdown, and TXT files from the Command Bar above.",
+                badge="KNOWLEDGE BASE",
+            )
+        )
+        b_col1, b_col2, b_col3 = st.columns([1.2, 1.4, 1.2])
+        with b_col2:
+            if st.button("Launch Demo Workspace", type="primary", key="kb_launch_demo", use_container_width=True):
+                launch_demo_workspace("revise_loop", animate=False)
+                st.rerun()
         return
 
     summary = rag_utils.build_corpus_summary(doc_details)
@@ -860,9 +1105,8 @@ def render_knowledge_base_tab() -> None:
         )
 
     manifest_errors = [m for m in st.session_state.doc_manifest if m.get("status") == "error"]
-    if manifest_errors:
-        for err in manifest_errors:
-            st.html(ui_theme.render_alert(f"Skipped {err['name']}: {err['error']}", level="error"))
+    for err in manifest_errors:
+        st.html(ui_theme.render_alert(f"Skipped {err['name']}: {err['error']}", level="error"))
 
     st.caption("DOCUMENT CARDS")
     cols = st.columns(min(3, len(doc_details)))
@@ -870,40 +1114,121 @@ def render_knowledge_base_tab() -> None:
         with cols[i % len(cols)]:
             st.html(ui_theme.render_doc_card(doc, summary["total_chunks"]))
 
-    st.caption("CHUNKS PER DOCUMENT")
-    df = pd.DataFrame(
-        [
-            {"Document": d["name"], "Chunks": d["chunks"], "Type": d["ext"].upper()}
-            for d in doc_details
-        ]
-    )
-    chart = (
-        alt.Chart(df)
-        .mark_bar(cornerRadiusEnd=6, color="#22D3EE")
-        .encode(
-            x=alt.X("Chunks:Q", title="Indexed Chunks"),
-            y=alt.Y("Document:N", sort="-x", title=None),
-            color=alt.Color(
-                "Type:N",
-                scale=alt.Scale(
-                    domain=["PDF", "MD", "TXT"],
-                    range=["#22D3EE", "#A78BFA", "#34D399"],
+    chart_left, chart_right = st.columns(2, gap="medium")
+    with chart_left:
+        st.caption("CHUNKS PER DOCUMENT")
+        df = pd.DataFrame(
+            [
+                {"Document": d["name"], "Chunks": d["chunks"], "Type": d["ext"].upper()}
+                for d in doc_details
+            ]
+        )
+        chart = (
+            alt.Chart(df)
+            .mark_bar(cornerRadiusEnd=6)
+            .encode(
+                x=alt.X("Chunks:Q", title="Indexed Chunks"),
+                y=alt.Y("Document:N", sort="-x", title=None),
+                color=alt.Color(
+                    "Type:N",
+                    scale=alt.Scale(
+                        domain=["PDF", "MD", "TXT"],
+                        range=["#22D3EE", "#A78BFA", "#34D399"],
+                    ),
+                    legend=None,
                 ),
-                legend=None,
-            ),
-            tooltip=["Document", "Type", "Chunks"],
+                tooltip=["Document", "Type", "Chunks"],
+            )
+            .properties(height=max(160, len(df) * 44))
+            .configure(background="transparent")
+            .configure_axis(
+                labelColor="#B4C0D2",
+                titleColor="#8899AE",
+                gridColor="rgba(148,163,184,0.12)",
+                domainColor="rgba(148,163,184,0.22)",
+            )
+            .configure_view(strokeWidth=0)
         )
-        .properties(height=max(140, len(df) * 44))
-        .configure(background="transparent")
-        .configure_axis(
-            labelColor="#94A3B8",
-            titleColor="#64748B",
-            gridColor="rgba(148,163,184,0.12)",
-            domainColor="rgba(148,163,184,0.20)",
+        st.altair_chart(chart, use_container_width=True)
+
+    chunks = st.session_state.get("chunk_records") or []
+    with chart_right:
+        st.caption("TOKEN DISTRIBUTION ACROSS CHUNKS")
+        if chunks:
+            tok_df = pd.DataFrame(
+                [
+                    {
+                        "Chunk": c.get("chunk_id", ""),
+                        "Tokens": int(c.get("token_estimate") or rag_utils.estimate_tokens(c.get("text", ""))),
+                        "Type": str(c.get("file_type", "txt")).upper(),
+                    }
+                    for c in chunks
+                ]
+            )
+            tok_chart = (
+                alt.Chart(tok_df)
+                .mark_bar(cornerRadiusEnd=4, opacity=0.9)
+                .encode(
+                    x=alt.X("Chunk:N", title="Chunk ID", axis=alt.Axis(labels=False, ticks=False)),
+                    y=alt.Y("Tokens:Q", title="Est. Tokens"),
+                    color=alt.Color(
+                        "Type:N",
+                        scale=alt.Scale(
+                            domain=["PDF", "MD", "TXT"],
+                            range=["#22D3EE", "#A78BFA", "#34D399"],
+                        ),
+                        legend=None,
+                    ),
+                    tooltip=["Chunk", "Type", "Tokens"],
+                )
+                .properties(height=max(160, len(df) * 44))
+                .configure(background="transparent")
+                .configure_axis(
+                    labelColor="#B4C0D2",
+                    titleColor="#8899AE",
+                    gridColor="rgba(148,163,184,0.12)",
+                    domainColor="rgba(148,163,184,0.22)",
+                )
+                .configure_view(strokeWidth=0)
+            )
+            st.altair_chart(tok_chart, use_container_width=True)
+
+    # Interactive Chunk Explorer
+    st.divider()
+    st.caption("CHUNK EXPLORER")
+    f1, f2, f3 = st.columns([2.2, 1.3, 0.9])
+    with f1:
+        chunk_query = st.text_input(
+            "Search chunks",
+            placeholder="Filter by keyword, section breadcrumb, or chunk ID...",
+            label_visibility="collapsed",
         )
-        .configure_view(strokeWidth=0)
+    with f2:
+        doc_opts = ["All documents"] + [d["name"] for d in doc_details]
+        selected_doc = st.selectbox("Filter document", doc_opts, label_visibility="collapsed")
+    with f3:
+        ext_opts = ["All", "pdf", "md", "txt"]
+        selected_ext = st.selectbox("Filter type", ext_opts, label_visibility="collapsed")
+
+    filtered_rows = rag_utils.chunk_preview_rows(
+        chunks,
+        search_query=chunk_query,
+        doc_name=selected_doc,
+        file_type=selected_ext,
+        max_rows=60,
     )
-    st.altair_chart(chart, use_container_width=True)
+    st.caption(f"Showing {len(filtered_rows)} of {len(chunks)} indexed chunk(s)")
+    if not filtered_rows:
+        st.html(
+            ui_theme.render_empty_state(
+                "No matching chunks",
+                "Try clearing your search term or selecting a different document filter.",
+                badge="FILTERED",
+            )
+        )
+    else:
+        for row in filtered_rows[:24]:
+            st.html(ui_theme.render_chunk_card(row, highlight_query=chunk_query))
 
 
 def main() -> None:
@@ -912,20 +1237,76 @@ def main() -> None:
     selected_model, user_api_key = handle_sidebar()
 
     stats = st.session_state.index_stats
-    st.html(ui_theme.render_header(indexed=bool(stats), file_count=len(stats["files"]) if stats else 0))
+    demo_mode = bool(st.session_state.demo_mode)
+    st.html(
+        ui_theme.render_header(
+            indexed=bool(stats),
+            file_count=len(stats["files"]) if stats else 0,
+            demo_mode=demo_mode,
+        )
+    )
 
-    mode_cols = st.columns([1.4, 2.6])
-    with mode_cols[0]:
+    # Top Command Bar (compact popover upload, mode switch, instant demo controls)
+    cmd_mode, cmd_upload, cmd_demo, cmd_meta = st.columns([1.65, 1.05, 1.05, 1.25], vertical_alignment="center")
+    with cmd_mode:
         mode = st.segmented_control(
             "Workspace Mode",
-            ["Quick Q&A", "Multi-Agent Studio"],
+            ["Multi-Agent Studio", "Quick Q&A"],
             default=st.session_state.studio_mode,
             label_visibility="collapsed",
         )
         if mode:
             st.session_state.studio_mode = mode
+    with cmd_upload:
+        upload_label = f"Corpus ({len(stats['files'])})" if stats else "Upload Docs"
+        with st.popover(upload_label, use_container_width=True):
+            uploaded_files = st.file_uploader(
+                "Upload PDF, Markdown, or text files",
+                type=["pdf", "txt", "md"],
+                accept_multiple_files=True,
+                key="popover_uploader",
+            )
+            if not user_api_key:
+                st.caption("Add a Gemini API key in the sidebar to index your own files.")
+            if st.button(
+                "Index Documents",
+                type="primary",
+                disabled=(not uploaded_files or not user_api_key),
+                use_container_width=True,
+            ):
+                index_uploaded_files(uploaded_files)
+    with cmd_demo:
+        if demo_mode:
+            if st.button("Replay Loop", key="cmd_replay_btn", use_container_width=True):
+                launch_demo_workspace("revise_loop", animate=True)
+                st.rerun()
+        else:
+            if st.button("Launch Demo", type="primary", key="cmd_demo_btn", use_container_width=True):
+                launch_demo_workspace("revise_loop", animate=True)
+                st.rerun()
+    with cmd_meta:
+        model_badge = f"DEMO REPLAY" if demo_mode else f"BYOK · {selected_model}"
+        st.html(
+            f'<div style="text-align:right;font-family:var(--dm-font-mono);font-size:0.68rem;'
+            f'color:var(--dm-text-muted);padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
+            f'{model_badge}</div>'
+        )
 
-    if stats:
+    is_agent_mode = st.session_state.studio_mode == "Multi-Agent Studio"
+
+    # Surface zero-key Demo Hero above the fold when no corpus is loaded yet
+    if not stats:
+        hero_left, hero_right = st.columns([2.2, 1.0], gap="medium", vertical_alignment="center")
+        with hero_left:
+            st.html(ui_theme.render_demo_hero())
+        with hero_right:
+            if st.button("Launch Demo Workspace", type="primary", key="hero_launch_demo", use_container_width=True):
+                launch_demo_workspace("revise_loop", animate=True)
+                st.rerun()
+            if st.button("Preview Clean PASS Run", key="hero_pass_demo", use_container_width=True):
+                launch_demo_workspace("fastapi_pass", animate=False)
+                st.rerun()
+    else:
         st.html(
             ui_theme.render_kpi_strip(
                 files=len(stats["files"]),
@@ -934,30 +1315,14 @@ def main() -> None:
                 top_k=int(st.session_state.retriever_k),
             )
         )
-    else:
-        st.html(
-            ui_theme.render_onboarding_steps(
-                has_key=bool(user_api_key),
-                has_docs=bool(stats),
-                has_chat=len(st.session_state.messages) > 1,
-            )
-        )
 
     tab_workspace, tab_kb = st.tabs(["Workspace", "Knowledge Base"])
 
     with tab_kb:
         render_knowledge_base_tab()
 
+    pipeline_slot = None
     with tab_workspace:
-        with st.expander("Documents · Upload & Index", expanded=(stats is None)):
-            uploaded_files = st.file_uploader(
-                "Upload PDF, Markdown, or text files",
-                type=["pdf", "txt", "md"],
-                accept_multiple_files=True,
-            )
-            if st.button("Index Documents", type="primary", disabled=not uploaded_files):
-                index_uploaded_files(uploaded_files)
-
         manifest_errors = [m for m in st.session_state.doc_manifest if m.get("status") == "error"]
         for err in manifest_errors:
             st.html(
@@ -967,24 +1332,29 @@ def main() -> None:
                 )
             )
 
-        pipeline_slot = None
-        feed_slot = None
-        is_agent_mode = st.session_state.studio_mode == "Multi-Agent Studio"
-
         if is_agent_mode:
             pipeline_slot = st.empty()
-            pipeline_slot.html(ui_theme.render_pipeline(st.session_state.agent_pipeline_state, "READY"))
-            chat_col, side_col = st.columns([1.85, 1.15], gap="medium")
-        else:
-            chat_col, side_col = st.columns([2.2, 1.0], gap="medium")
+            with pipeline_slot:
+                components.html(
+                    ui_theme.render_agent_dag_html(
+                        st.session_state.agent_pipeline_state,
+                        st.session_state.agent_pipeline_status,
+                        st.session_state.agent_pipeline_elapsed_ms,
+                        revisions_used=int(st.session_state.agent_pipeline_revisions),
+                    ),
+                    height=DAG_HEIGHT,
+                    scrolling=False,
+                )
+
+        # Split-Pane Studio: Synthesis Stream (left) | Tabbed Live Inspector (right)
+        chat_col, side_col = st.columns([1.85, 1.15] if is_agent_mode else [2.1, 1.05], gap="medium")
 
         with side_col:
-            if is_agent_mode:
-                st.caption("LIVE AGENT ACTIVITY FEED")
-                feed_slot = st.empty()
-                feed_slot.html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
-                st.divider()
-            render_citation_inspector()
+            insp_evidence, insp_trace = st.tabs(["Evidence", "Trace & Handoffs"])
+            with insp_evidence:
+                render_citation_inspector()
+            with insp_trace:
+                st.html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
 
         with chat_col:
             display_chat_messages(show_agent_meta=is_agent_mode)
@@ -992,48 +1362,68 @@ def main() -> None:
             if not stats:
                 c1, c2, c3 = st.columns(3)
                 with c1:
-                    st.html(
-                        ui_theme.render_metric_card("Vector Search", "FAISS + MMR", "Diverse relevance ranking")
-                    )
+                    st.html(ui_theme.render_metric_card("Vector Search", "FAISS + MMR", "Diverse relevance ranking"))
                 with c2:
-                    st.html(
-                        ui_theme.render_metric_card("Citations", "Grounded [Sx]", "Click chips to inspect excerpts")
-                    )
+                    st.html(ui_theme.render_metric_card("Citations", "Grounded [Sx]", "Click chips to highlight text"))
                 with c3:
-                    st.html(
-                        ui_theme.render_metric_card("Agent Studio", "5-Node Team", "Router → Verify → Synthesize")
-                    )
+                    st.html(ui_theme.render_metric_card("Agent Studio", "5-Node DAG", "Router → Verify → Synthesize"))
 
             triggered_prompt = None
-            if stats and len(st.session_state.messages) == 1 and user_api_key:
+            if demo_mode:
+                bundle = _get_demo_bundle()
+                st.caption("DEMO REPLAYS (ZERO API KEY)")
+                r_cols = st.columns(len(bundle["replays"]))
+                for r_idx, replay in enumerate(bundle["replays"]):
+                    if r_cols[r_idx].button(
+                        replay["label"],
+                        key=f"demo_replay_{replay['id']}_{len(st.session_state.messages)}",
+                        use_container_width=True,
+                    ):
+                        run_demo_replay(replay["id"])
+                        st.rerun()
+
+            if stats and not demo_mode and len(st.session_state.messages) == 1 and user_api_key:
                 st.caption("Smart starter prompts")
                 p_cols = st.columns(2)
                 for idx, starter in enumerate(STARTER_PROMPTS):
                     if p_cols[idx % 2].button(starter, key=f"starter_{idx}", use_container_width=True):
                         triggered_prompt = starter
 
-            if st.session_state.follow_ups and len(st.session_state.messages) > 1 and user_api_key:
+            if st.session_state.follow_ups and not demo_mode and len(st.session_state.messages) > 1 and user_api_key:
                 st.caption("Follow-up questions")
                 f_cols = st.columns(len(st.session_state.follow_ups))
                 for f_idx, fup in enumerate(st.session_state.follow_ups):
-                    if f_cols[f_idx].button(fup, key=f"fup_{len(st.session_state.messages)}_{f_idx}", use_container_width=True):
+                    if f_cols[f_idx].button(
+                        fup,
+                        key=f"fup_{len(st.session_state.messages)}_{f_idx}",
+                        use_container_width=True,
+                    ):
                         triggered_prompt = fup
 
-            composer_placeholder = (
-                "Run multi-agent analysis over your documents..."
-                if is_agent_mode
-                else "Ask your documents anything..."
-            )
-            user_prompt = st.chat_input(
-                composer_placeholder,
-                disabled=(not user_api_key or not stats),
-            )
-            final_prompt = triggered_prompt or (user_prompt.strip() if user_prompt and user_prompt.strip() else None)
-            if final_prompt and user_api_key and stats:
-                if is_agent_mode and pipeline_slot is not None and feed_slot is not None:
-                    run_multi_agent_turn(final_prompt, selected_model, user_api_key, pipeline_slot, feed_slot)
+            if triggered_prompt and user_api_key and stats and not demo_mode:
+                if is_agent_mode and pipeline_slot is not None:
+                    run_multi_agent_turn(triggered_prompt, selected_model, user_api_key, pipeline_slot)
                 else:
-                    run_quick_qa_turn(final_prompt, selected_model, user_api_key)
+                    run_quick_qa_turn(triggered_prompt, selected_model, user_api_key)
+
+    # Bottom-pinned composer at ROOT level (fixes mid-page floating st.chat_input!)
+    can_chat_live = bool(user_api_key and stats and not demo_mode)
+    if demo_mode and not user_api_key:
+        composer_placeholder = "Demo mode active — add a Gemini API key in the sidebar & upload docs to ask live questions"
+    elif is_agent_mode:
+        composer_placeholder = "Run multi-agent analysis over your documents..."
+    else:
+        composer_placeholder = "Ask your documents anything..."
+
+    user_prompt = st.chat_input(
+        composer_placeholder,
+        disabled=not can_chat_live,
+    )
+    if user_prompt and user_prompt.strip() and can_chat_live:
+        if is_agent_mode and pipeline_slot is not None:
+            run_multi_agent_turn(user_prompt.strip(), selected_model, user_api_key, pipeline_slot)
+        else:
+            run_quick_qa_turn(user_prompt.strip(), selected_model, user_api_key)
 
 
 if __name__ == "__main__":

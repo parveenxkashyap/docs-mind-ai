@@ -776,3 +776,63 @@ def export_brief_markdown(result: OrchestrationResult) -> str:
         lines.append("")
 
     return "\n".join(lines).strip() + "\n"
+
+
+def orchestration_result_from_dict(data: dict[str, Any]) -> OrchestrationResult:
+    """Rehydrate a serialized replay dict into a real OrchestrationResult instance."""
+    evidence = [
+        EvidenceItem(
+            source_id=str(e.get("source_id") or f"S{i}"),
+            chunk_id=str(e.get("chunk_id") or f"chunk-{i}"),
+            doc_name=str(e.get("doc_name") or "Document"),
+            page=e.get("page") if isinstance(e.get("page"), int) else None,
+            section=e.get("section"),
+            score=float(e.get("score", 0.0)),
+            text=str(e.get("text") or ""),
+            matched_query=str(e.get("matched_query") or ""),
+        )
+        for i, e in enumerate(data.get("evidence") or [], start=1)
+    ]
+    rev_data = data.get("review") or {}
+    review = ReviewVerdict(
+        verdict=str(rev_data.get("verdict") or "PASS"),
+        grounding_score=float(rev_data.get("grounding_score", 0.0)),
+        valid_citations=list(rev_data.get("valid_citations") or []),
+        invalid_citations=list(rev_data.get("invalid_citations") or []),
+        issues=list(rev_data.get("issues") or []),
+        revision_instructions=str(rev_data.get("revision_instructions") or ""),
+    )
+    steps = [
+        AgentStep(
+            agent=str(s.get("agent") or "manager"),
+            label=str(s.get("label") or AGENT_LABELS.get(str(s.get("agent") or ""), "Agent")),
+            status=str(s.get("status") or "ok"),
+            duration_ms=int(s.get("duration_ms", 0)),
+            summary=str(s.get("summary") or ""),
+            details=dict(s.get("details") or {}),
+        )
+        for s in (data.get("steps") or [])
+    ]
+    handoffs = [
+        Handoff(
+            from_agent=str(h.get("from_agent") or ""),
+            to_agent=str(h.get("to_agent") or ""),
+            summary=str(h.get("summary") or ""),
+            payload_preview=dict(h.get("payload_preview") or {}),
+        )
+        for h in (data.get("handoffs") or [])
+    ]
+    return OrchestrationResult(
+        question=str(data.get("question") or ""),
+        title=str(data.get("title") or "Analysis Brief"),
+        final_markdown=str(data.get("final_markdown") or ""),
+        evidence=evidence,
+        confidence=dict(data.get("confidence") or {"level": "high", "top_score": 0.9, "mean_score": 0.85, "kept_count": len(evidence)}),
+        review=review,
+        steps=steps,
+        handoffs=handoffs,
+        follow_ups=list(data.get("follow_ups") or []),
+        revisions_used=int(data.get("revisions_used", 0)),
+        total_duration_ms=int(data.get("total_duration_ms", 0)),
+        intent=str(data.get("intent") or "qa"),
+    )

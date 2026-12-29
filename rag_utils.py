@@ -5,6 +5,7 @@ import hashlib
 import html
 import json
 import math
+from pathlib import Path
 import re
 from typing import Any, Iterable, Sequence
 
@@ -748,3 +749,146 @@ def classify_error_message(exc: Exception) -> str:
     if ("model" in text and any(tok in text for tok in ("not found", "unsupported", "deprecated"))) or "not found" in text:
         return "Selected model is unavailable. Choose another Gemini model in the sidebar."
     return "Unable to generate a response. Verify your API key and selected model."
+
+
+_STOP_WORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
+    "have", "has", "had", "how", "what", "when", "where", "why", "which", "does",
+    "into", "over", "about", "your", "their", "them", "they", "will", "would",
+    "could", "should", "can", "also", "more", "than", "then", "not", "but", "our",
+    "out", "use", "using", "used",
+}
+
+
+def highlight_query_terms(text: str, query: str | None = None, max_terms: int = 8) -> str:
+    """Escape text for HTML and wrap matched query tokens in <mark class="dm-hl"> tags."""
+    raw_text = str(text or "")
+    escaped = html.escape(raw_text)
+    if not query:
+        return escaped
+
+    seen: set[str] = set()
+    terms: list[str] = []
+    for token in re.findall(r"[A-Za-z0-9_]{3,}", query.lower()):
+        if token in _STOP_WORDS or token in seen:
+            continue
+        seen.add(token)
+        terms.append(token)
+        if len(terms) >= max_terms:
+            break
+
+    if not terms:
+        return escaped
+
+    # Sort longest first so substrings don't shadow fuller matches
+    terms.sort(key=len, reverse=True)
+    pattern = re.compile(
+        r"(" + "|".join(re.escape(html.escape(t)) for t in terms) + r")",
+        re.IGNORECASE,
+    )
+    return pattern.sub(r'<mark class="dm-hl">\1</mark>', escaped)
+
+
+def chunk_preview_rows(
+    chunks: Sequence[dict[str, Any]],
+    search_query: str = "",
+    doc_name: str = "",
+    file_type: str = "",
+    max_rows: int = 100,
+) -> list[dict[str, Any]]:
+    """Filter and normalize chunk metadata dicts for the Knowledge Base Chunk Explorer."""
+    q = (search_query or "").strip().lower()
+    target_doc = (doc_name or "").strip()
+    target_ext = (file_type or "").strip().lower().lstrip(".")
+
+    rows: list[dict[str, Any]] = []
+    for ch in chunks:
+        c_doc = str(ch.get("doc_name") or "Document")
+        c_ext = str(ch.get("file_type") or detect_file_type(c_doc)).lower().lstrip(".")
+        c_section = str(ch.get("section") or "")
+        c_text = str(ch.get("text") or "").strip()
+        c_id = str(ch.get("chunk_id") or "")
+
+        if target_doc and target_doc != "All documents" and c_doc != target_doc:
+            continue
+        if target_ext and target_ext != "all" and c_ext != target_ext:
+            continue
+        if q:
+            haystack = f"{c_id} {c_doc} {c_section} {c_text}".lower()
+            if q not in haystack:
+                continue
+
+        token_est = ch.get("token_estimate")
+        if not isinstance(token_est, int) or token_est <= 0:
+            token_est = estimate_tokens(c_text)
+
+        rows.append(
+            {
+                "chunk_id": c_id,
+                "doc_name": c_doc,
+                "file_type": c_ext,
+                "page": ch.get("page") if isinstance(ch.get("page"), int) else None,
+                "section": c_section or None,
+                "token_estimate": token_est,
+                "char_len": len(c_text),
+                "text": c_text,
+            }
+        )
+        if len(rows) >= max(1, int(max_rows)):
+            break
+    return rows
+
+
+def validate_demo_workspace(data: dict[str, Any]) -> tuple[bool, list[str]]:
+    """Validate structure and citation integrity of a demo_data workspace bundle."""
+    errors: list[str] = []
+    if not isinstance(data, dict):
+        return False, ["Demo bundle must be a JSON object."]
+
+    for key in ("corpus_name", "documents", "chunks", "replays"):
+        if key not in data:
+            errors.append(f"Missing required key: {key}")
+
+    docs = data.get("documents")
+    chunks = data.get("chunks")
+    replays = data.get("replays")
+
+    if not isinstance(docs, list) or not docs:
+        errors.append("documents must be a non-empty list.")
+    if not isinstance(chunks, list) or not chunks:
+        errors.append("chunks must be a non-empty list.")
+    if not isinstance(replays, list) or not replays:
+        errors.append("replays must be a non-empty list.")
+
+    if errors:
+        return False, errors
+
+    chunk_ids = {str(c.get("chunk_id") or "") for c in chunks}
+    chunk_ids.discard("")
+    if len(chunk_ids) != len(chunks):
+        errors.append("Every chunk must have a unique non-empty chunk_id.")
+
+    for replay in replays:
+        rid = str(replay.get("id") or "<unnamed>")
+        evidence = replay.get("evidence") or []
+        valid_sids = {str(e.get("source_id") or "") for e in evidence}
+        for ev in evidence:
+            if str(ev.get("chunk_id") or "") not in chunk_ids:
+                errors.append(f"Replay '{rid}' references unknown chunk_id '{ev.get('chunk_id')}'.")
+        cited = extract_cited_ids(str(replay.get("final_markdown") or ""))
+        for sid in cited:
+            if sid not in valid_sids:
+                errors.append(f"Replay '{rid}' cites unknown source_id '{sid}'.")
+
+    return len(errors) == 0, errors
+
+
+def load_demo_workspace(path: str | Path | None = None) -> dict[str, Any]:
+    """Load and validate the bundled zero-key sample workspace JSON."""
+    target = Path(path) if path is not None else (Path(__file__).resolve().parent / "demo_data" / "sample_workspace.json")
+    raw = target.read_text(encoding="utf-8")
+    data = json.loads(raw)
+    ok, errors = validate_demo_workspace(data)
+    if not ok:
+        raise ValueError(f"Invalid demo workspace bundle: {'; '.join(errors)}")
+    return data

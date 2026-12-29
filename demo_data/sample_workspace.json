@@ -1,0 +1,451 @@
+{
+  "schema_version": 1,
+  "corpus_name": "FastAPI & RAG Architecture Pack",
+  "description": "Pre-indexed technical sample bundle for zero-key exploration of DocMind Studio.",
+  "documents": [
+    {
+      "name": "fastapi-architecture.pdf",
+      "ext": "pdf",
+      "size_kb": 42.8,
+      "pages": 6,
+      "hash": "fa57ap10c0de"
+    },
+    {
+      "name": "rag-pipeline-notes.md",
+      "ext": "md",
+      "size_kb": 18.4,
+      "pages": 4,
+      "hash": "rag91p311n30"
+    },
+    {
+      "name": "agent-verification-spec.txt",
+      "ext": "txt",
+      "size_kb": 9.2,
+      "pages": 3,
+      "hash": "ag3n7v3r1f01"
+    }
+  ],
+  "chunks": [
+    {
+      "chunk_id": "fastapi-architecture-p1-c0",
+      "doc_name": "fastapi-architecture.pdf",
+      "doc_hash": "fa57ap10c0de",
+      "file_type": "pdf",
+      "page": 1,
+      "section": "Request Validation with Pydantic",
+      "chunk_index": 0,
+      "total_chunks": 5,
+      "char_start": 0,
+      "char_end": 392,
+      "token_estimate": 79,
+      "text": "FastAPI uses Pydantic models to declare and validate incoming JSON request payloads, query parameters, path parameters, and HTTP headers. Every field type annotation is enforced at runtime before the endpoint handler executes, automatically converting compatible types and rejecting malformed inputs early at the API boundary."
+    },
+    {
+      "chunk_id": "fastapi-architecture-p2-c1",
+      "doc_name": "fastapi-architecture.pdf",
+      "doc_hash": "fa57ap10c0de",
+      "file_type": "pdf",
+      "page": 2,
+      "section": "HTTP 422 Error Responses",
+      "chunk_index": 1,
+      "total_chunks": 5,
+      "char_start": 393,
+      "char_end": 756,
+      "token_estimate": 71,
+      "text": "When request validation fails, FastAPI returns an HTTP 422 Unprocessable Entity JSON payload listing the exact field path (loc), human-readable message (msg), and error type (type). Applications can register custom RequestValidationError exception handlers to reshape error payloads or emit structured telemetry logs."
+    },
+    {
+      "chunk_id": "fastapi-architecture-p3-c2",
+      "doc_name": "fastapi-architecture.pdf",
+      "doc_hash": "fa57ap10c0de",
+      "file_type": "pdf",
+      "page": 3,
+      "section": "Dependency Injection via Depends",
+      "chunk_index": 2,
+      "total_chunks": 5,
+      "char_start": 757,
+      "char_end": 1138,
+      "token_estimate": 75,
+      "text": "FastAPI provides a declarative Dependency Injection system built around Depends(). Dependencies can supply database sessions, authentication guards, rate limiters, or configuration objects. Sub-dependencies form a directed acyclic graph (DAG) that FastAPI resolves once per request by default through per-request caching."
+    },
+    {
+      "chunk_id": "fastapi-architecture-p5-c3",
+      "doc_name": "fastapi-architecture.pdf",
+      "doc_hash": "fa57ap10c0de",
+      "file_type": "pdf",
+      "page": 5,
+      "section": "Async Execution & Concurrency",
+      "chunk_index": 3,
+      "total_chunks": 5,
+      "char_start": 1139,
+      "char_end": 1524,
+      "token_estimate": 74,
+      "text": "Endpoints declared with async def run directly on the ASGI event loop for high-concurrency non-blocking I/O, while standard def endpoints are automatically dispatched to an external thread pool. Mixing blocking database drivers inside async def routes starves the event loop and degrades tail latency across unrelated requests."
+    },
+    {
+      "chunk_id": "fastapi-architecture-p6-c4",
+      "doc_name": "fastapi-architecture.pdf",
+      "doc_hash": "fa57ap10c0de",
+      "file_type": "pdf",
+      "page": 6,
+      "section": "OpenAPI Schema Generation",
+      "chunk_index": 4,
+      "total_chunks": 5,
+      "char_start": 1525,
+      "char_end": 1852,
+      "token_estimate": 62,
+      "text": "Because routes declare Pydantic schemas and typed dependencies, FastAPI automatically emits OpenAPI 3.1 specifications and serves interactive Swagger UI (/docs) and ReDoc (/redoc) documentation without duplicating contract definitions."
+    },
+    {
+      "chunk_id": "rag-pipeline-notes-c0",
+      "doc_name": "rag-pipeline-notes.md",
+      "doc_hash": "rag91p311n30",
+      "file_type": "md",
+      "page": null,
+      "section": "Chunking > Heading-Aware Splitting",
+      "chunk_index": 0,
+      "total_chunks": 4,
+      "char_start": 0,
+      "char_end": 374,
+      "token_estimate": 71,
+      "text": "Heading-aware Markdown chunking preserves section breadcrumbs such as 'Auth > OAuth2' instead of slicing mid-section. Keeping 900-character chunks with 150-character overlap balances semantic coherence with precise retrieval recall while SHA-256 content deduplication eliminates redundant boilerplate chunks across uploads."
+    },
+    {
+      "chunk_id": "rag-pipeline-notes-c1",
+      "doc_name": "rag-pipeline-notes.md",
+      "doc_hash": "rag91p311n30",
+      "file_type": "md",
+      "page": null,
+      "section": "Retrieval > MMR Diversity Ranking",
+      "chunk_index": 1,
+      "total_chunks": 4,
+      "char_start": 375,
+      "char_end": 756,
+      "token_estimate": 73,
+      "text": "Maximal Marginal Relevance (MMR) balances query relevance against inter-chunk novelty using the lambda parameter. At lambda = 0.65, the retriever selects passages that strongly match the query while avoiding near-duplicate paragraphs from the same page. This raises coverage when synthesizing multi-document comparisons."
+    },
+    {
+      "chunk_id": "rag-pipeline-notes-c2",
+      "doc_name": "rag-pipeline-notes.md",
+      "doc_hash": "rag91p311n30",
+      "file_type": "md",
+      "page": null,
+      "section": "Retrieval > FAISS Score Normalization",
+      "chunk_index": 2,
+      "total_chunks": 4,
+      "char_start": 757,
+      "char_end": 1110,
+      "token_estimate": 69,
+      "text": "FAISS L2 distance values span [0, infinity) where 0 indicates an exact match. Mapping L2 distance via 1 / (1 + d) produces intuitive (0, 1] similarity scores that feed confidence bucketing (high >= 0.65, medium >= 0.45, low >= 0.30) and minimum-relevance gating before generation."
+    },
+    {
+      "chunk_id": "rag-pipeline-notes-c3",
+      "doc_name": "rag-pipeline-notes.md",
+      "doc_hash": "rag91p311n30",
+      "file_type": "md",
+      "page": null,
+      "section": "Security > Session Key Isolation",
+      "chunk_index": 3,
+      "total_chunks": 4,
+      "char_start": 1111,
+      "char_end": 1448,
+      "token_estimate": 64,
+      "text": "Multi-tenant Streamlit deployments must never mutate process-wide environment variables with user-provided API keys. Passing google_api_key explicitly into per-session client constructors and caching models inside st.session_state prevents cross-session secret leakage and sanitizes errors via regex redaction."
+    },
+    {
+      "chunk_id": "agent-verification-spec-c0",
+      "doc_name": "agent-verification-spec.txt",
+      "doc_hash": "ag3n7v3r1f01",
+      "file_type": "txt",
+      "page": null,
+      "section": "Five-Agent Orchestration Topology",
+      "chunk_index": 0,
+      "total_chunks": 3,
+      "char_start": 0,
+      "char_end": 392,
+      "token_estimate": 76,
+      "text": "DocMind Studio runs five specialized agents in sequence: Router/Manager plans intent and sub-queries; Researcher executes multi-query FAISS + MMR retrieval; Analyst drafts a grounded synthesis with inline [Sx] tags; Verifier/Critic audits every claim and citation ID; Synthesizer formats the final brief with follow-up prompts."
+    },
+    {
+      "chunk_id": "agent-verification-spec-c1",
+      "doc_name": "agent-verification-spec.txt",
+      "doc_hash": "ag3n7v3r1f01",
+      "file_type": "txt",
+      "page": null,
+      "section": "Bounded Analyst-Verifier Revision Loop",
+      "chunk_index": 1,
+      "total_chunks": 3,
+      "char_start": 393,
+      "char_end": 784,
+      "token_estimate": 72,
+      "text": "Before accepting an Analyst draft, the Verifier runs deterministic regex checks verifying every [Sx] citation resolves to an existing EvidenceItem. If any invalid citation ID or unsupported claim is detected, the Verifier emits verdict REVISE with concrete instructions. The loop is capped at max_revisions = 1 to bound latency and token cost."
+    },
+    {
+      "chunk_id": "agent-verification-spec-c2",
+      "doc_name": "agent-verification-spec.txt",
+      "doc_hash": "ag3n7v3r1f01",
+      "file_type": "txt",
+      "page": null,
+      "section": "Confidence Threshold Short-Circuit",
+      "chunk_index": 2,
+      "total_chunks": 3,
+      "char_start": 785,
+      "char_end": 1118,
+      "token_estimate": 63,
+      "text": "If multi-query retrieval returns zero passages above min_score, the pipeline short-circuits immediately after the Researcher stage. This avoids hallucinated answers and skips expensive Analyst, Verifier, and Synthesizer calls, returning an honest Insufficient Evidence brief instead."
+    }
+  ],
+  "replays": [
+    {
+      "id": "revise_loop",
+      "label": "Verification Loop (REVISE -> PASS)",
+      "intent": "compare",
+      "question": "How does DocMind prevent hallucinated citations while balancing retrieval diversity and FastAPI validation patterns?",
+      "title": "Grounded Citation Verification & Retrieval Diversity Brief",
+      "final_markdown": "DocMind prevents hallucinated citations using a **two-layer Verifier gate** inside its 5-agent pipeline (`Router → Researcher → Analyst ↔ Verifier → Synthesizer`) [S4]. First, a deterministic regex check confirms every `[Sx]` marker maps to a real `EvidenceItem` before running the LLM grounding audit [S5]. If any tag is invalid or a claim lacks support, the Verifier returns `REVISE` and triggers **one bounded retry** (`max_revisions = 1`) back to the Analyst [S5].\n\nOn the retrieval side, **Maximal Marginal Relevance (MMR)** at `lambda = 0.65` balances semantic relevance with inter-chunk novelty so near-duplicate passages from the same page do not crowd out diverse perspectives [S2]. Combined with FAISS L2 normalization (`1 / (1 + d)`) and confidence gating (`high ≥ 0.65`, `medium ≥ 0.45`, `low ≥ 0.30`), low-evidence queries short-circuit before synthesis [S3] [S6].\n\nBy analogy with **FastAPI**, both systems enforce strict contracts at the boundary: FastAPI validates incoming payloads via Pydantic before running handlers [S1] and returns structured `HTTP 422` diagnostics when validation fails, while DocMind enforces citation validity and session key isolation before presenting outputs [S5] [S7].",
+      "evidence": [
+        {
+          "source_id": "S1",
+          "chunk_id": "fastapi-architecture-p1-c0",
+          "doc_name": "fastapi-architecture.pdf",
+          "page": 1,
+          "section": "Request Validation with Pydantic",
+          "score": 0.89,
+          "text": "FastAPI uses Pydantic models to declare and validate incoming JSON request payloads, query parameters, path parameters, and HTTP headers. Every field type annotation is enforced at runtime before the endpoint handler executes, automatically converting compatible types and rejecting malformed inputs early at the API boundary.",
+          "matched_query": "FastAPI validation boundary contracts"
+        },
+        {
+          "source_id": "S2",
+          "chunk_id": "rag-pipeline-notes-c1",
+          "doc_name": "rag-pipeline-notes.md",
+          "page": null,
+          "section": "Retrieval > MMR Diversity Ranking",
+          "score": 0.86,
+          "text": "Maximal Marginal Relevance (MMR) balances query relevance against inter-chunk novelty using the lambda parameter. At lambda = 0.65, the retriever selects passages that strongly match the query while avoiding near-duplicate paragraphs from the same page. This raises coverage when synthesizing multi-document comparisons.",
+          "matched_query": "MMR retrieval diversity lambda"
+        },
+        {
+          "source_id": "S3",
+          "chunk_id": "rag-pipeline-notes-c2",
+          "doc_name": "rag-pipeline-notes.md",
+          "page": null,
+          "section": "Retrieval > FAISS Score Normalization",
+          "score": 0.82,
+          "text": "FAISS L2 distance values span [0, infinity) where 0 indicates an exact match. Mapping L2 distance via 1 / (1 + d) produces intuitive (0, 1] similarity scores that feed confidence bucketing (high >= 0.65, medium >= 0.45, low >= 0.30) and minimum-relevance gating before generation.",
+          "matched_query": "FAISS confidence threshold normalization"
+        },
+        {
+          "source_id": "S4",
+          "chunk_id": "agent-verification-spec-c0",
+          "doc_name": "agent-verification-spec.txt",
+          "page": null,
+          "section": "Five-Agent Orchestration Topology",
+          "score": 0.91,
+          "text": "DocMind Studio runs five specialized agents in sequence: Router/Manager plans intent and sub-queries; Researcher executes multi-query FAISS + MMR retrieval; Analyst drafts a grounded synthesis with inline [Sx] tags; Verifier/Critic audits every claim and citation ID; Synthesizer formats the final brief with follow-up prompts.",
+          "matched_query": "five-agent orchestration verification"
+        },
+        {
+          "source_id": "S5",
+          "chunk_id": "agent-verification-spec-c1",
+          "doc_name": "agent-verification-spec.txt",
+          "page": null,
+          "section": "Bounded Analyst-Verifier Revision Loop",
+          "score": 0.94,
+          "text": "Before accepting an Analyst draft, the Verifier runs deterministic regex checks verifying every [Sx] citation resolves to an existing EvidenceItem. If any invalid citation ID or unsupported claim is detected, the Verifier emits verdict REVISE with concrete instructions. The loop is capped at max_revisions = 1 to bound latency and token cost.",
+          "matched_query": "hallucinated citation revision loop"
+        },
+        {
+          "source_id": "S6",
+          "chunk_id": "agent-verification-spec-c2",
+          "doc_name": "agent-verification-spec.txt",
+          "page": null,
+          "section": "Confidence Threshold Short-Circuit",
+          "score": 0.77,
+          "text": "If multi-query retrieval returns zero passages above min_score, the pipeline short-circuits immediately after the Researcher stage. This avoids hallucinated answers and skips expensive Analyst, Verifier, and Synthesizer calls, returning an honest Insufficient Evidence brief instead.",
+          "matched_query": "short-circuit insufficient evidence"
+        },
+        {
+          "source_id": "S7",
+          "chunk_id": "rag-pipeline-notes-c3",
+          "doc_name": "rag-pipeline-notes.md",
+          "page": null,
+          "section": "Security > Session Key Isolation",
+          "score": 0.74,
+          "text": "Multi-tenant Streamlit deployments must never mutate process-wide environment variables with user-provided API keys. Passing google_api_key explicitly into per-session client constructors and caching models inside st.session_state prevents cross-session secret leakage and sanitizes errors via regex redaction.",
+          "matched_query": "session key isolation security"
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "top_score": 0.94,
+        "mean_score": 0.85,
+        "kept_count": 7
+      },
+      "review": {
+        "verdict": "PASS",
+        "grounding_score": 0.94,
+        "valid_citations": ["S1", "S2", "S3", "S4", "S5", "S6", "S7"],
+        "invalid_citations": [],
+        "issues": [],
+        "revision_instructions": ""
+      },
+      "revisions_used": 1,
+      "total_duration_ms": 2840,
+      "steps": [
+        {
+          "agent": "manager",
+          "label": "Router / Manager",
+          "status": "ok",
+          "duration_ms": 210,
+          "summary": "Intent: compare · 3 sub-queries planned",
+          "details": {"intent": "compare", "sub_queries": ["hallucinated citation revision loop", "MMR retrieval diversity lambda", "FastAPI validation boundary contracts"]}
+        },
+        {
+          "agent": "researcher",
+          "label": "Researcher",
+          "status": "ok",
+          "duration_ms": 340,
+          "summary": "Matched 7 sources · confidence: high",
+          "details": {"source_ids": ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]}
+        },
+        {
+          "agent": "analyst",
+          "label": "Analyst",
+          "status": "ok",
+          "duration_ms": 590,
+          "summary": "Draft v1 with 6 valid, 1 invalid tag (S9)",
+          "details": {"invalid_citations": ["S9"]}
+        },
+        {
+          "agent": "reviewer",
+          "label": "Verifier / Critic",
+          "status": "warn",
+          "duration_ms": 320,
+          "summary": "REVISE · grounding 58% · invalid tag S9",
+          "details": {"verdict": "REVISE", "grounding_score": 0.58, "issues": ["Hallucinated/invalid citation tag(s): S9"]}
+        },
+        {
+          "agent": "analyst",
+          "label": "Analyst",
+          "status": "revised",
+          "duration_ms": 520,
+          "summary": "Revised draft v2 · 7 valid citations",
+          "details": {"invalid_citations": []}
+        },
+        {
+          "agent": "reviewer",
+          "label": "Verifier / Critic",
+          "status": "ok",
+          "duration_ms": 310,
+          "summary": "PASS · grounding 94% · all citations valid",
+          "details": {"verdict": "PASS", "grounding_score": 0.94, "issues": []}
+        },
+        {
+          "agent": "formatter",
+          "label": "Synthesizer",
+          "status": "ok",
+          "duration_ms": 550,
+          "summary": "Formatted brief · 3 follow-up prompts",
+          "details": {"title": "Grounded Citation Verification & Retrieval Diversity Brief"}
+        }
+      ],
+      "handoffs": [
+        {"from_agent": "manager", "to_agent": "researcher", "summary": "3 sub-queries · MMR enabled"},
+        {"from_agent": "researcher", "to_agent": "analyst", "summary": "Evidence Pack: 7 chunks (high confidence)"},
+        {"from_agent": "analyst", "to_agent": "reviewer", "summary": "Draft v1 + 6 valid, 1 invalid [S9]"},
+        {"from_agent": "reviewer", "to_agent": "analyst", "summary": "REVISE (invalid tag S9) — retry 1/1"},
+        {"from_agent": "analyst", "to_agent": "reviewer", "summary": "Draft v2 + 7 valid citations (revised)"},
+        {"from_agent": "reviewer", "to_agent": "formatter", "summary": "PASS · grounding 94%"}
+      ],
+      "follow_ups": [
+        "How does FastAPI format HTTP 422 validation error responses?",
+        "Why is mixing blocking drivers inside async def routes dangerous?",
+        "How does heading-aware Markdown chunking preserve context?"
+      ]
+    },
+    {
+      "id": "fastapi_pass",
+      "label": "FastAPI Architecture (Clean PASS)",
+      "intent": "summarize",
+      "question": "Summarize FastAPI validation, dependency injection, and async concurrency trade-offs.",
+      "title": "FastAPI Core Architecture Summary",
+      "final_markdown": "FastAPI validates incoming request bodies, query params, path params, and headers at runtime using **Pydantic** models before invoking your endpoint handler [S1]. Any schema mismatch produces an **HTTP 422 Unprocessable Entity** JSON payload with exact field locations (`loc`), messages (`msg`), and types (`type`), customizable via `RequestValidationError` handlers [S2].\n\nFor shared logic like auth guards and database sessions, FastAPI uses a declarative **`Depends()` DAG** that resolves sub-dependencies once per request by default [S3]. Finally, **`async def`** routes run directly on the ASGI event loop for non-blocking I/O, whereas standard **`def`** routes run in an external thread pool—never call blocking DB drivers inside `async def` handlers or tail latency will degrade globally [S4].",
+      "evidence": [
+        {
+          "source_id": "S1",
+          "chunk_id": "fastapi-architecture-p1-c0",
+          "doc_name": "fastapi-architecture.pdf",
+          "page": 1,
+          "section": "Request Validation with Pydantic",
+          "score": 0.93,
+          "text": "FastAPI uses Pydantic models to declare and validate incoming JSON request payloads, query parameters, path parameters, and HTTP headers. Every field type annotation is enforced at runtime before the endpoint handler executes, automatically converting compatible types and rejecting malformed inputs early at the API boundary.",
+          "matched_query": "FastAPI Pydantic request validation"
+        },
+        {
+          "source_id": "S2",
+          "chunk_id": "fastapi-architecture-p2-c1",
+          "doc_name": "fastapi-architecture.pdf",
+          "page": 2,
+          "section": "HTTP 422 Error Responses",
+          "score": 0.88,
+          "text": "When request validation fails, FastAPI returns an HTTP 422 Unprocessable Entity JSON payload listing the exact field path (loc), human-readable message (msg), and error type (type). Applications can register custom RequestValidationError exception handlers to reshape error payloads or emit structured telemetry logs.",
+          "matched_query": "HTTP 422 validation errors"
+        },
+        {
+          "source_id": "S3",
+          "chunk_id": "fastapi-architecture-p3-c2",
+          "doc_name": "fastapi-architecture.pdf",
+          "page": 3,
+          "section": "Dependency Injection via Depends",
+          "score": 0.87,
+          "text": "FastAPI provides a declarative Dependency Injection system built around Depends(). Dependencies can supply database sessions, authentication guards, rate limiters, or configuration objects. Sub-dependencies form a directed acyclic graph (DAG) that FastAPI resolves once per request by default through per-request caching.",
+          "matched_query": "FastAPI Depends dependency injection"
+        },
+        {
+          "source_id": "S4",
+          "chunk_id": "fastapi-architecture-p5-c3",
+          "doc_name": "fastapi-architecture.pdf",
+          "page": 5,
+          "section": "Async Execution & Concurrency",
+          "score": 0.90,
+          "text": "Endpoints declared with async def run directly on the ASGI event loop for high-concurrency non-blocking I/O, while standard def endpoints are automatically dispatched to an external thread pool. Mixing blocking database drivers inside async def routes starves the event loop and degrades tail latency across unrelated requests.",
+          "matched_query": "async def vs def thread pool concurrency"
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "top_score": 0.93,
+        "mean_score": 0.90,
+        "kept_count": 4
+      },
+      "review": {
+        "verdict": "PASS",
+        "grounding_score": 0.96,
+        "valid_citations": ["S1", "S2", "S3", "S4"],
+        "invalid_citations": [],
+        "issues": [],
+        "revision_instructions": ""
+      },
+      "revisions_used": 0,
+      "total_duration_ms": 1760,
+      "steps": [
+        {"agent": "manager", "label": "Router / Manager", "status": "ok", "duration_ms": 180, "summary": "Intent: summarize · 3 sub-queries"},
+        {"agent": "researcher", "label": "Researcher", "status": "ok", "duration_ms": 290, "summary": "Matched 4 sources · confidence: high"},
+        {"agent": "analyst", "label": "Analyst", "status": "ok", "duration_ms": 510, "summary": "Drafted synthesis with 4 valid citations"},
+        {"agent": "reviewer", "label": "Verifier / Critic", "status": "ok", "duration_ms": 280, "summary": "PASS · grounding 96% · 0 issues"},
+        {"agent": "formatter", "label": "Synthesizer", "status": "ok", "duration_ms": 500, "summary": "Formatted brief · 3 follow-up prompts"}
+      ],
+      "handoffs": [
+        {"from_agent": "manager", "to_agent": "researcher", "summary": "3 sub-queries · MMR enabled"},
+        {"from_agent": "researcher", "to_agent": "analyst", "summary": "Evidence Pack: 4 chunks (high confidence)"},
+        {"from_agent": "analyst", "to_agent": "reviewer", "summary": "Draft + 4 valid citations"},
+        {"from_agent": "reviewer", "to_agent": "formatter", "summary": "PASS · grounding 96%"}
+      ],
+      "follow_ups": [
+        "How does FastAPI auto-generate OpenAPI 3.1 schemas?",
+        "How does DocMind isolate API keys across concurrent sessions?",
+        "When does the 5-agent pipeline short-circuit early?"
+      ]
+    }
+  ]
+}
