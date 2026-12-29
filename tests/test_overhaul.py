@@ -57,7 +57,7 @@ def test_ui_theme_uses_data_uri_logos_and_proper_disabled_css():
     assert "<svg" not in header_html
     assert "data:image/svg+xml;base64," in sidebar_html
     assert "data:image/svg+xml;base64," in header_html
-    assert "DEMO WORKSPACE" in header_html
+    assert "SAMPLE WORKSPACE" in header_html
 
     # Disabled primary buttons must be explicitly excluded from the glowing CTA rule
     assert 'button[kind="primary"]:not(:disabled)' in ui_theme.STUDIO_CSS

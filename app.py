@@ -334,7 +334,7 @@ def handle_sidebar() -> tuple[str, str | None]:
         "Gemini API Key",
         type="password",
         placeholder="AIza...",
-        help="Optional for Demo Workspace. Stored only in your current session.",
+        help="Optional for the sample workspace. Stored only in your current session.",
         value=default_key,
     )
 
@@ -358,7 +358,7 @@ def handle_sidebar() -> tuple[str, str | None]:
         "Model",
         AVAILABLE_MODELS,
         index=0,
-        help="Gemini model used for live synthesis (BYOK).",
+        help="Gemini model used to answer questions over your documents.",
     )
     st.session_state.model = selected_model
 
@@ -399,7 +399,7 @@ def handle_sidebar() -> tuple[str, str | None]:
 
     stats = st.session_state.index_stats
     if stats:
-        mode_tag = "DEMO" if st.session_state.demo_mode else "LIVE"
+        mode_tag = "SAMPLE" if st.session_state.demo_mode else "LIVE"
         st.sidebar.divider()
         st.sidebar.caption(
             f"{mode_tag} CORPUS · {len(stats['files'])} file(s) · {stats['chunks']} chunks"
@@ -1085,13 +1085,13 @@ def render_knowledge_base_tab() -> None:
         _render_html(
             ui_theme.render_empty_state(
                 "Your Knowledge Base is empty",
-                "Launch the zero-key Demo Workspace to inspect pre-indexed chunks, token distributions, and analytics—or upload PDF, Markdown, and TXT files from the Command Bar above.",
+                "Open the sample workspace to browse indexed chunks, token distributions, and analytics—or upload PDF, Markdown, and TXT files above.",
                 badge="KNOWLEDGE BASE",
             )
         )
         b_col1, b_col2, b_col3 = st.columns([1.2, 1.4, 1.2])
         with b_col2:
-            if st.button("Launch Demo Workspace", type="primary", key="kb_launch_demo", use_container_width=True):
+            if st.button("Try Sample Workspace", type="primary", key="kb_launch_demo", use_container_width=True):
                 launch_demo_workspace("revise_loop", animate=False)
                 st.rerun()
         return
@@ -1314,15 +1314,15 @@ def main() -> None:
                 index_uploaded_files(uploaded_files)
     with cmd_demo:
         if demo_mode:
-            if st.button("Replay Loop", key="cmd_replay_btn", use_container_width=True):
+            if st.button("Replay Example", key="cmd_replay_btn", use_container_width=True):
                 launch_demo_workspace("revise_loop", animate=True)
                 st.rerun()
         else:
-            if st.button("Launch Demo", type="primary", key="cmd_demo_btn", use_container_width=True):
+            if st.button("Sample Workspace", type="primary", key="cmd_demo_btn", use_container_width=True):
                 launch_demo_workspace("revise_loop", animate=True)
                 st.rerun()
     with cmd_meta:
-        model_badge = "DEMO REPLAY" if demo_mode else f"BYOK · {html.escape(str(selected_model))}"
+        model_badge = "SAMPLE MODE" if demo_mode else html.escape(str(selected_model))
         _render_html(
             f'<div style="text-align:right;font-family:var(--dm-font-mono);font-size:0.68rem;'
             f'color:var(--dm-text-muted);padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
@@ -1337,10 +1337,10 @@ def main() -> None:
         with hero_left:
             _render_html(ui_theme.render_demo_hero())
         with hero_right:
-            if st.button("Launch Demo Workspace", type="primary", key="hero_launch_demo", use_container_width=True):
+            if st.button("Try Sample Workspace", type="primary", key="hero_launch_demo", use_container_width=True):
                 launch_demo_workspace("revise_loop", animate=True)
                 st.rerun()
-            if st.button("Preview Clean PASS Run", key="hero_pass_demo", use_container_width=True):
+            if st.button("See Example Answer", key="hero_pass_demo", use_container_width=True):
                 launch_demo_workspace("fastapi_pass", animate=False)
                 st.rerun()
     else:
@@ -1387,7 +1387,7 @@ def main() -> None:
         chat_col, side_col = st.columns([1.85, 1.15] if is_agent_mode else [2.1, 1.05], gap="medium")
 
         with side_col:
-            insp_evidence, insp_trace = st.tabs(["Evidence", "Trace & Handoffs"])
+            insp_evidence, insp_trace = st.tabs(["Evidence", "Agent Trace"])
             with insp_evidence:
                 render_citation_inspector()
             with insp_trace:
@@ -1403,12 +1403,12 @@ def main() -> None:
                 with c2:
                     _render_html(ui_theme.render_metric_card("Citations", "Grounded [Sx]", "Click chips to highlight text"))
                 with c3:
-                    _render_html(ui_theme.render_metric_card("Agent Studio", "5-Node DAG", "Router → Verify → Synthesize"))
+                    _render_html(ui_theme.render_metric_card("Multi-Agent Review", "5-Stage Pipeline", "Plan, retrieve, draft, verify, polish"))
 
             triggered_prompt = None
             if demo_mode:
                 bundle = _get_demo_bundle()
-                st.caption("DEMO REPLAYS (ZERO API KEY)")
+                st.caption("SAMPLE SCENARIOS")
                 r_cols = st.columns(len(bundle["replays"]))
                 for r_idx, replay in enumerate(bundle["replays"]):
                     if r_cols[r_idx].button(
@@ -1446,7 +1446,7 @@ def main() -> None:
     # Bottom-pinned composer at ROOT level (fixes mid-page floating st.chat_input!)
     can_chat_live = bool(user_api_key and stats and not demo_mode)
     if demo_mode and not user_api_key:
-        composer_placeholder = "Demo mode active — add a Gemini API key in the sidebar & upload docs to ask live questions"
+        composer_placeholder = "Sample workspace active — add a Gemini API key in the sidebar and upload documents to ask live questions"
     elif is_agent_mode:
         composer_placeholder = "Run multi-agent analysis over your documents..."
     else:

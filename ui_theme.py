@@ -760,7 +760,7 @@ def render_sidebar_brand() -> str:
         f'<img class="dm-sidebar-logo" src="{SIDEBAR_LOGO_URI}" alt="DocMind logo" width="28" height="28" />'
         '<div>'
         '<div class="dm-sidebar-title">DocMind</div>'
-        '<div class="dm-sidebar-tag">V2 · RAG STUDIO</div>'
+        '<div class="dm-sidebar-tag">DOCUMENT INTELLIGENCE</div>'
         '</div>'
         '</div>'
     )
@@ -778,7 +778,7 @@ def render_sidebar_links() -> str:
 def render_header(indexed: bool = False, file_count: int = 0, demo_mode: bool = False) -> str:
     if demo_mode:
         pill_class = "dm-status-demo"
-        pill_text = f"DEMO WORKSPACE · {int(file_count)} DOCS"
+        pill_text = f"SAMPLE WORKSPACE · {int(file_count)} DOCS"
     elif indexed:
         pill_class = "dm-status-ready"
         pill_text = f"INDEX READY · {int(file_count)}"
@@ -807,12 +807,12 @@ def render_header(indexed: bool = False, file_count: int = 0, demo_mode: bool = 
 def render_demo_hero() -> str:
     return (
         '<div class="dm-hero-card">'
-        '<div class="dm-hero-kicker">Zero-Key Interactive Studio</div>'
-        '<h2 class="dm-hero-title">Watch 5 agents retrieve, verify, and cite real technical docs.</h2>'
+        '<div class="dm-hero-kicker">Interactive Sample Workspace</div>'
+        '<h2 class="dm-hero-title">5 agents retrieve, verify, and cite every answer.</h2>'
         '<p class="dm-hero-body">'
-        'Launch the pre-indexed <strong>FastAPI &amp; RAG Architecture Pack</strong> to explore clickable '
-        '<code>[S1]</code>–<code>[S7]</code> citations, query-highlighted passages, Knowledge Base analytics, '
-        'and an animated <strong>Analyst &harr; Verifier</strong> revision loop—no API key required.'
+        'Explore the pre-indexed <strong>FastAPI &amp; RAG Architecture Pack</strong> with clickable '
+        '<code>[S1]</code>–<code>[S7]</code> citations, highlighted source passages, corpus analytics, '
+        'and a live <strong>Analyst &harr; Verifier</strong> review loop—no API key required.'
         '</p>'
         '</div>'
     )
@@ -1095,7 +1095,7 @@ def render_agent_dag_html(
 <body>
   <div class="wrap">
     <div class="head">
-      <div class="head-title">5-Agent Orchestration Graph</div>
+      <div class="head-title">Multi-Agent Review Pipeline</div>
       <div class="head-right">
         <span class="time">Latency: {html.escape(elapsed_txt)}</span>
         <span class="pill">{html.escape(status_upper)}</span>
@@ -1118,10 +1118,10 @@ def render_agent_dag_html(
     </svg>
     <div class="detail-bar">
       <div class="detail-left">
-        <span class="detail-tag" id="d-tag">TOPOLOGY</span>
-        <span id="d-text">Click any agent node to inspect its role, status, and latest output summary.</span>
+        <span class="detail-tag" id="d-tag">PIPELINE</span>
+        <span id="d-text">Select any stage to inspect its role, status, and latest output summary.</span>
       </div>
-      <span class="detail-hint" id="d-status">INTERACTIVE SVG</span>
+      <span class="detail-hint" id="d-status">Click a stage</span>
     </div>
   </div>
   <script>
@@ -1148,9 +1148,9 @@ def render_activity_feed(entries: Sequence[dict[str, Any]]) -> str:
     if not entries:
         return (
             '<div class="dm-bento-card">'
-            '<div class="dm-metric-label">Agent Activity Feed</div>'
+            '<div class="dm-metric-label">Agent Activity</div>'
             '<div class="dm-metric-sub" style="margin-top:6px;">'
-            'Launch a Demo Replay or run a query to inspect live handoffs, timings, and verification verdicts.'
+            'Open the sample workspace or ask a question to inspect step timings and verification results.'
             '</div></div>'
         )
     html_items = []
