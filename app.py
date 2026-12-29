@@ -135,9 +135,11 @@ def handle_sidebar() -> tuple[str, str | None]:
         st.sidebar.warning(message)
     elif level == "error":
         st.session_state.api_key = ""
+        st.session_state.pop("_chat_models", None)
         st.sidebar.error(message)
     else:
         st.session_state.api_key = ""
+        st.session_state.pop("_chat_models", None)
         st.sidebar.caption(message)
 
     selected_model = st.sidebar.selectbox(
@@ -349,6 +351,7 @@ def index_uploaded_files(uploaded_files) -> None:
                     )
 
             if not all_lc_docs:
+                st.session_state.doc_manifest = doc_manifest
                 st.error(
                     "No readable text was found in the uploaded file(s). "
                     "Use text-based PDF, Markdown, or TXT files."
@@ -390,15 +393,20 @@ def index_uploaded_files(uploaded_files) -> None:
                     os.unlink(path)
 
 
-@st.cache_resource
 def get_chat_model(model_name: str, api_key: str, temperature: float = 0.2):
-    return ChatGoogleGenerativeAI(
-        model=model_name,
-        google_api_key=api_key,
-        temperature=temperature,
-        max_retries=2,
-        request_timeout=45,
-    )
+    """Return a per-session cached ChatGoogleGenerativeAI instance (never cached globally)."""
+    cache = st.session_state.setdefault("_chat_models", {})
+    key_hash = rag_utils.short_hash(api_key, length=12)
+    cache_key = (model_name, round(float(temperature), 2), key_hash)
+    if cache_key not in cache:
+        cache[cache_key] = ChatGoogleGenerativeAI(
+            model=model_name,
+            google_api_key=api_key,
+            temperature=temperature,
+            max_retries=2,
+            request_timeout=45,
+        )
+    return cache[cache_key]
 
 
 def retrieve_scored_chunks(
@@ -424,7 +432,7 @@ def retrieve_scored_chunks(
     )
     threshold = float(min_score if min_score is not None else st.session_state.min_score)
 
-    fetch_k = max(12, target_k * 3) if (mmr_enabled or allowed_docs) else target_k
+    fetch_k = max(24, target_k * 6) if allowed_docs else (max(12, target_k * 3) if mmr_enabled else target_k)
     raw_with_scores = vector_store.similarity_search_with_score(query, k=fetch_k)
 
     candidates: list[dict[str, Any]] = []
@@ -456,18 +464,30 @@ def retrieve_scored_chunks(
 
     if mmr_enabled and len(candidates) > target_k:
         try:
-            mmr_docs = vector_store.max_marginal_relevance_search(
-                query,
-                k=target_k,
-                fetch_k=fetch_k,
-                lambda_mult=float(st.session_state.mmr_lambda),
-            )
+            mmr_kwargs: dict[str, Any] = {
+                "k": target_k,
+                "fetch_k": fetch_k,
+                "lambda_mult": float(st.session_state.mmr_lambda),
+            }
+            if allowed_docs:
+                mmr_kwargs["filter"] = lambda meta: (
+                    str(meta.get("doc_name") or meta.get("source") or "Document") in allowed_docs
+                )
+            mmr_docs = vector_store.max_marginal_relevance_search(query, **mmr_kwargs)
             by_chunk_id = {c["chunk_id"]: c for c in candidates}
-            ordered = []
+            ordered: list[dict[str, Any]] = []
+            seen_ids: set[str] = set()
             for d in mmr_docs:
                 cid = str((d.metadata or {}).get("chunk_id") or rag_utils.short_hash(d.page_content))
-                if cid in by_chunk_id:
+                if cid in by_chunk_id and cid not in seen_ids:
                     ordered.append(by_chunk_id[cid])
+                    seen_ids.add(cid)
+            for c in candidates:
+                if len(ordered) >= target_k:
+                    break
+                if c["chunk_id"] not in seen_ids:
+                    ordered.append(c)
+                    seen_ids.add(c["chunk_id"])
             if ordered:
                 candidates = ordered
         except Exception:
@@ -582,10 +602,24 @@ def display_chat_messages(show_agent_meta: bool = False) -> None:
                             total_ms=run_meta["total_duration_ms"],
                         )
                     )
-                st.markdown(message.content)
                 snippets = st.session_state.sources_by_msg.get(idx)
                 if snippets:
+                    valid_ids = {
+                        (entry.get("source_id") if isinstance(entry, dict) else f"S{s_idx + 1}")
+                        for s_idx, entry in enumerate(snippets)
+                    }
+                    linked_content, _ = rag_utils.linkify_inline_citations(
+                        message.content, idx, valid_ids
+                    )
+                    st.markdown(linked_content, unsafe_allow_html=True)
                     render_message_sources(idx, snippets)
+                    anchors = "".join(
+                        f'<span id="dm-src-{idx}-{entry.get("source_id") if isinstance(entry, dict) else f"S{s_idx + 1}"}"></span>'
+                        for s_idx, entry in enumerate(snippets)
+                    )
+                    st.html(anchors)
+                else:
+                    st.markdown(message.content)
                 if run_meta:
                     with st.expander(f"Agent Trace & Handoffs ({len(run_meta['steps'])} steps)"):
                         st.markdown(rag_utils.format_agent_trace_markdown(run_meta["steps"]))
@@ -923,6 +957,15 @@ def main() -> None:
             )
             if st.button("Index Documents", type="primary", disabled=not uploaded_files):
                 index_uploaded_files(uploaded_files)
+
+        manifest_errors = [m for m in st.session_state.doc_manifest if m.get("status") == "error"]
+        for err in manifest_errors:
+            st.html(
+                ui_theme.render_alert(
+                    f"Skipped {err['name']}: {err.get('error', 'unreadable file')}",
+                    level="error",
+                )
+            )
 
         pipeline_slot = None
         feed_slot = None

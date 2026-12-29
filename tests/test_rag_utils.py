@@ -107,6 +107,10 @@ def test_enrich_chunks_assigns_deterministic_ids_and_deduplicates():
     assert records[0].total_chunks == 2
     assert records[0].token_estimate >= 1
 
+    md_raw = [{"text": "Markdown section body", "page": None, "section": "Setup", "char_start": 0, "char_end": 21}]
+    md_records, _ = rag_utils.enrich_chunks(md_raw, "notes.md", "fff000111222", "md")
+    assert md_records[0].chunk_id == "notes-c0"
+
 
 def test_strip_repeated_headers_footers_removes_running_chrome():
     pages = [

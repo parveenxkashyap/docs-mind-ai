@@ -323,7 +323,7 @@ def enrich_chunks(
         if page is not None:
             chunk_id = f"{slug}-p{page}-c{idx}"
         else:
-            chunk_id = f"{slug}-s{idx}-c{idx}"
+            chunk_id = f"{slug}-c{idx}"
         text = item["text"]
         char_start = int(item.get("char_start", 0))
         char_end = int(item.get("char_end", char_start + len(text)))
