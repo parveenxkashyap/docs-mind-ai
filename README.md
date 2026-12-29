@@ -1,6 +1,6 @@
-# 📄 DocsMind AI
+# DocMind
 
-> Transform any document into an interactive AI conversation using RAG (Retrieval Augmented Generation)
+Grounded Q&A over PDF, Markdown, and text documents using LangChain, FAISS, and Google Gemini (`gemini-embedding-001`).
 
 [![CI](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-v3.11+-blue.svg)
@@ -12,7 +12,11 @@
 
 ## 🎯 Overview
 
-DocsMind AI is a Streamlit web application that enables you to have intelligent conversations with your document content. Simply upload a PDF or text file, and the app will process the document to create a searchable knowledge base that you can query using natural language.
+- **Multi-document indexing**: Upload one or more `.pdf`, `.txt`, or `.md` files into a unified FAISS vector store using `models/gemini-embedding-001`.
+- **History-aware retrieval**: Enriches follow-up questions with recent conversation context and streams grounded answers.
+- **Grounded source citations**: Expandable source drawers under each answer show exact filenames, page numbers, and text excerpts.
+- **Current Gemini models**: Supports `gemini-3-flash-preview`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`, and `gemini-2.5-pro`.
+- **Markdown export**: Download the conversation history as a `.md` file.
 
 ## 🌐 Live Demo
 
