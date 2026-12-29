@@ -1,114 +1,109 @@
-# DocMind Studio
+# DocMind AI Studio
 
-Grounded RAG & Multi-Agent Intelligence workbench over PDF, Markdown, and text documents using LangChain, FAISS, Altair, and Google Gemini (`models/gemini-embedding-001`).
+**Grounded RAG & 5-Agent Verification Workbench** for PDF, Markdown, and text documents — powered by Google Gemini (free tier), FAISS with MMR retrieval, and an animated 5-agent orchestration DAG.
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-docs--mind--ai.streamlit.app-06B6D4?style=for-the-badge&logo=streamlit&logoColor=white)](https://docs-mind-ai.streamlit.app/)
 [![CI](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-v3.11+-blue.svg)
-![Streamlit](https://img.shields.io/badge/streamlit-1.49.1-red.svg)
-![LangChain](https://img.shields.io/badge/langchain-0.3.27-green.svg)
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-[![Live Demo](https://img.shields.io/badge/demo-online-green.svg)](https://docs-mind-ai.streamlit.app/)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-1.49.1-FF4B4B?logo=streamlit&logoColor=white)
+![LangChain](https://img.shields.io/badge/LangChain-0.3.27-1C3C3C)
+![License](https://img.shields.io/badge/License-MIT-34D399)
 
-## Live Demo
+---
 
-Try it live right now — **no API key required** for the built-in Demo Workspace:
+## Live Demo (Zero API Key Required)
 
-**[DocsMind AI Live Demo -> https://docs-mind-ai.streamlit.app/](https://docs-mind-ai.streamlit.app/)**
+Explore the full workbench immediately in your browser — no signup or API key needed:
 
-Click **Launch Demo Workspace** to explore the pre-indexed FastAPI & RAG Architecture Pack, interactive `[S1]`–`[S7]` citations with highlighted passages, Knowledge Base analytics & Chunk Explorer, and an animated 5-agent `Analyst <-> Verifier` revision loop.
+**→ [Launch DocMind AI Live Demo](https://docs-mind-ai.streamlit.app/)**
 
-## Overview
+Click **Launch Demo Workspace** to explore the pre-indexed **FastAPI & RAG Architecture Pack**, interactive `[S1]`–`[S7]` citations with query-term highlighting, Knowledge Base analytics & Chunk Explorer, and a live replay of the 5-agent `Analyst ↔ Verifier` revision loop.
 
-DocMind Studio combines a refined **Obsidian Studio** split-pane command center with an upgraded RAG pipeline and an in-app **5-Agent Orchestration Engine**:
+---
 
-- **Zero-Key Demo Workspace (`demo_data/sample_workspace.json`)**
-  - Instant exploration on arrival with pre-chunked technical docs and 2 interactive orchestration replays (`REVISE -> PASS` verification loop and clean `PASS` summary).
-- **Split-Pane Studio & Top Command Bar**
-  - Compact popover corpus uploader, mode toggle (`Multi-Agent Studio` default / `Quick Q&A`), bottom-pinned composer, and a **Tabbed Live Inspector** (**Evidence** with `<mark>`-highlighted query terms + **Trace & Handoffs** timeline).
-- **Interactive Animated SVG 5-Agent DAG (`st.components.v1.html`)**
-  - Coordinated workflow (**Router -> Researcher -> Analyst <-> Verifier -> Synthesizer**) rendered with curved bezier edges, animated packet pulses, a visible `Analyst <-> Verifier` revision-loop arc, click-to-inspect node details, deterministic citation verification, and standalone Research Brief export.
-- **Knowledge Base & Chunk Explorer**
-  - Bento document cards, corpus health metrics (estimated tokens, avg chars/chunk, file breakdown), dark-theme Altair charts (**Chunks per Document** + **Token Distribution**), and a searchable, filterable **Chunk Explorer**.
-- **Upgraded RAG Pipeline (`rag_utils.py`)**
-  - Heading-aware Markdown splitting, PDF repeated header/footer stripping, encoding fallbacks (`utf-8` / `utf-8-sig` / `latin-1`), deterministic `ChunkRecord` metadata, and SHA-256 deduplication.
-  - Dynamic **FAISS + Diverse (MMR)** retrieval with configurable `Top-K`, diversity `lambda`, minimum relevance score, and per-document filtering.
-  - Fault-isolated multi-file indexing with sanitized error reporting and **explicit `google_api_key` plumbing** (zero `os.environ` secret mutation across concurrent sessions).
-- **Exports**
-  - Download **Conversation Markdown** (with sources appendix), **Session JSON**, or **Research Brief Markdown** (scorecard, trace, handoffs, evidence appendix).
+## 5-Agent Orchestration DAG
 
-## Supported Gemini Models
+In **Multi-Agent Studio** mode (default), every question flows through a deterministic, inspectable 5-agent pipeline rendered as an interactive animated SVG graph:
 
-- `gemini-3-flash-preview` (default)
-- `gemini-2.5-flash`
-- `gemini-2.5-flash-lite`
-- `gemini-2.5-pro`
+```text
+  ┌──────────┐    ┌───────────┐    ┌──────────┐    ┌──────────┐    ┌─────────────┐
+  │  ROUTER  │───▶│ RETRIEVER │───▶│ ANALYST  │───▶│ VERIFIER │───▶│ SYNTHESIZER │
+  │  Intent  │    │ FAISS+MMR │    │  Drafts  │    │  Audits  │    │   Polishes  │
+  │  & Plan  │    │  Evidence │    │  [Sx]    │    │  Claims  │    │   Brief     │
+  └──────────┘    └───────────┘    └────▲─────┘    └────┬─────┘    └─────────────┘
+                                        │               │
+                                        └─── REVISE ────┘
+                                          (max 1 retry)
+```
 
-Embeddings use `models/gemini-embedding-001`.
+- **Router** — classifies query intent and decomposes complex prompts into targeted sub-queries.
+- **Retriever** — runs multi-query **FAISS + MMR** search with configurable `Top-K`, diversity `lambda`, relevance threshold, and per-document filtering.
+- **Analyst** — drafts structured answers grounded strictly in retrieved excerpts with inline `[Sx]` citations.
+- **Verifier** — deterministically audits citation coverage and grounding score; triggers a revision pass back to **Analyst** (`REVISE → PASS`) when claims lack valid evidence.
+- **Synthesizer** — polishes the final answer, extracts grounded follow-up questions, and produces an exportable **Research Brief (.md)**.
 
-## Quick Start
+---
 
-### 1. Clone the Repository
+## Key Features
+
+- **Zero-Key Demo Workspace (`demo_data/sample_workspace.json`)** — instant exploration with pre-chunked technical documentation and two interactive orchestration replays (`REVISE → PASS` and clean `PASS`).
+- **Grounded `[Sx]` Citations & Live Inspector** — click any citation chip beneath an answer to inspect the exact source passage with `<mark>`-highlighted query terms and relevance score.
+- **Upgraded RAG Core (`rag_utils.py`)** — heading-aware Markdown splitting, PDF repeated header/footer stripping, encoding fallbacks (`utf-8` / `utf-8-sig` / `latin-1`), deterministic `ChunkRecord` metadata, and SHA-256 deduplication.
+- **Split-Pane Studio UI** — Obsidian dark theme, compact popover document uploader, mode switcher (`Multi-Agent Studio` / `Quick Q&A`), bottom-pinned chat composer, and tabbed **Evidence** / **Trace & Handoffs** inspector.
+- **Knowledge Base & Chunk Explorer** — bento document cards, corpus health metrics, dark-theme Altair charts (**Chunks per Document** + **Token Distribution**), and a searchable, filterable **Chunk Explorer**.
+- **Fault-Isolated & Session-Safe** — explicit `google_api_key` plumbing with zero `os.environ` secret mutation across concurrent sessions, sanitized error messages, and per-file indexing isolation.
+- **One-Click Exports** — download **Chat Transcript (`.md`)**, **Session Data (`.json`)**, or **Research Brief (`.md`)** with verification scorecard, trace, handoffs, and evidence appendix.
+
+---
+
+## Free-Tier Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **LLM (BYOK Free Tier)** | Google Gemini (`gemini-3-flash-preview` default, `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`) |
+| **Embeddings** | `models/gemini-embedding-001` |
+| **Vector Store** | FAISS (`faiss-cpu`) with Maximal Marginal Relevance (MMR) |
+| **Orchestration & RAG** | Pure stdlib 5-agent engine (`agents.py`) + LangChain `0.3.27` |
+| **UI & Visualization** | Streamlit `1.49.1`, Altair, interactive animated SVG DAG |
+
+---
+
+## Local Setup
+
+### 1. Clone & Install
 
 ```bash
 git clone https://github.com/parveenxkashyap/docs-mind-ai.git
 cd docs-mind-ai
-```
-
-### 2. Install Dependencies
-
-```bash
 pip install -r requirements.txt
 ```
 
-### 3. Configure API Key (Optional for Demo Mode)
+### 2. Configure API Key (Optional for Demo Mode)
 
-Create a `.env` file based on `.env.example`, or enter your Gemini API key directly in the sidebar for live BYOK indexing and chat:
+Copy `.env.example` to `.env`, or paste your free-tier Google Gemini API key directly in the sidebar for live BYOK indexing and chat:
 
 ```env
 GOOGLE_API_KEY=your_google_gemini_api_key_here
 ```
 
-### 4. Run the App
+### 3. Run the App
 
 ```bash
 streamlit run app.py
 ```
 
-### 5. Run Tests (CI Parity)
+### 4. Verify (Syntax + Tests)
 
 ```bash
 python -m py_compile app.py rag_utils.py agents.py ui_theme.py
 python -m pytest -v tests
 ```
 
-## Project Structure
-
-```text
-DocMind_AI/
-├── .streamlit/
-│   └── config.toml                # Obsidian Studio dark base theme
-├── .github/workflows/
-│   └── ci.yml                     # py_compile + stdlib pytest CI
-├── demo_data/
-│   └── sample_workspace.json      # Zero-key sample corpus & agent replays
-├── app.py                         # Split-pane Streamlit Studio UI & session controller
-├── rag_utils.py                   # Pure stdlib RAG primitives, highlighting, explorer, demo loader
-├── agents.py                      # Pure stdlib 5-agent orchestration engine & brief exporter
-├── ui_theme.py                    # Obsidian CSS tokens, data-URI SVG logos & interactive SVG DAG
-├── book/
-│   └── FastAPI Modern Python Web Development.pdf
-├── notebooks/
-│   └── rag_notebook.ipynb
-├── tests/
-│   ├── test_rag_utils.py          # RAG primitive unit tests
-│   ├── test_agents.py             # Mocked multi-agent orchestration unit tests
-│   └── test_overhaul.py           # Demo bundle, highlighter, chunk explorer & UI theme tests
-├── requirements.txt
-├── .env.example
-└── README.md
-```
+---
 
 ## Default Retrieval Parameters
+
+Tune live from the **Retrieval Settings** drawer in the sidebar:
 
 ```python
 CHUNK_SIZE = 900
@@ -118,12 +113,35 @@ MIN_SCORE = 0.30
 MMR_LAMBDA = 0.65
 ```
 
-All parameters can be tuned live from the **Retrieval Settings** drawer in the sidebar.
+---
+
+## Project Structure
+
+```text
+DocMind_AI/
+├── .streamlit/config.toml         # Obsidian Studio dark base theme
+├── .github/workflows/ci.yml       # py_compile + stdlib pytest CI
+├── demo_data/
+│   └── sample_workspace.json      # Zero-key sample corpus & agent replays
+├── app.py                         # Split-pane Streamlit Studio UI & session controller
+├── agents.py                      # Pure stdlib 5-agent orchestration engine & brief exporter
+├── rag_utils.py                   # Pure stdlib RAG primitives, highlighting, explorer & demo loader
+├── ui_theme.py                    # Obsidian CSS tokens, data-URI SVG logos & interactive SVG DAG
+├── tests/
+│   ├── test_rag_utils.py          # RAG primitive unit tests
+│   ├── test_agents.py             # Mocked multi-agent orchestration unit tests
+│   └── test_overhaul.py           # Demo bundle, highlighter, chunk explorer & UI theme tests
+├── requirements.txt
+├── .env.example
+└── README.md
+```
+
+---
 
 ## Limitations
 
-- Text-based `.pdf`, `.md`, and `.txt` files only (no OCR for scanned image PDFs).
-- Subject to Google Gemini API rate limits and quotas when running live BYOK queries.
+- Supports text-based `.pdf`, `.md`, and `.txt` files only (no OCR for scanned image PDFs).
+- Live BYOK queries are subject to Google Gemini API rate limits and free-tier quotas.
 
 ## License
 

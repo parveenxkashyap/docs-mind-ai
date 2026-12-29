@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime
 import html
+import importlib
 import os
 from pathlib import Path
 import sys
@@ -28,6 +29,27 @@ import streamlit.components.v1 as components
 import agents
 import rag_utils
 import ui_theme
+
+# Ensure Streamlit Cloud hot-reloads never keep stale local modules in sys.modules
+_LOCAL_MTIMES: dict[str, int] = getattr(sys, "_docmind_local_mtimes", {})
+sys._docmind_local_mtimes = _LOCAL_MTIMES
+for _mod in (rag_utils, agents, ui_theme):
+    _mod_path = getattr(_mod, "__file__", None)
+    if _mod_path and os.path.exists(_mod_path):
+        _mtime = os.stat(_mod_path).st_mtime_ns
+        if _LOCAL_MTIMES.get(_mod.__name__) != _mtime:
+            importlib.reload(_mod)
+            _LOCAL_MTIMES[_mod.__name__] = _mtime
+
+
+def _render_html(markup: str, target=None) -> None:
+    """Render trusted HTML safely across Streamlit 1.38-1.49+."""
+    dest = st if target is None else target
+    html_fn = getattr(dest, "html", None)
+    if callable(html_fn):
+        html_fn(markup)
+    else:
+        dest.markdown(markup, unsafe_allow_html=True)
 
 
 AVAILABLE_MODELS = rag_utils.AVAILABLE_MODELS
@@ -107,7 +129,7 @@ def configure_page() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
-    st.html(ui_theme.STUDIO_CSS)
+    _render_html(ui_theme.STUDIO_CSS)
 
 
 def reset_session_docs() -> None:
@@ -301,7 +323,7 @@ def run_demo_replay(replay_id: str) -> None:
 
 
 def handle_sidebar() -> tuple[str, str | None]:
-    st.sidebar.html(ui_theme.render_sidebar_brand())
+    st.sidebar.markdown(ui_theme.render_sidebar_brand(), unsafe_allow_html=True)
 
     st.sidebar.caption("API CONNECTION")
     env_key = os.getenv("GOOGLE_API_KEY", "")
@@ -439,7 +461,7 @@ def handle_sidebar() -> tuple[str, str | None]:
             use_container_width=True,
         )
 
-    st.sidebar.html(ui_theme.render_sidebar_links())
+    st.sidebar.markdown(ui_theme.render_sidebar_links(), unsafe_allow_html=True)
     return selected_model, (st.session_state.get("api_key") or None)
 
 
@@ -603,7 +625,7 @@ def index_uploaded_files(uploaded_files) -> None:
             st.rerun()
         except Exception as exc:
             safe_msg = rag_utils.classify_error_message(exc)
-            st.html(ui_theme.render_alert(f"Indexing failed: {safe_msg}", level="error"))
+            _render_html(ui_theme.render_alert(f"Indexing failed: {safe_msg}", level="error"))
         finally:
             for path in temp_paths:
                 if os.path.exists(path):
@@ -746,7 +768,7 @@ def render_citation_inspector() -> None:
         or ""
     )
     if active:
-        st.html(
+        _render_html(
             ui_theme.render_citation_card(
                 label=f"[{active.get('source_id', 'S')}] {active.get('label', 'Source')}",
                 excerpt=active.get("excerpt", ""),
@@ -755,7 +777,7 @@ def render_citation_inspector() -> None:
             )
         )
     else:
-        st.html(
+        _render_html(
             ui_theme.render_empty_state(
                 "No passage selected",
                 "Click any [Sx] citation chip beneath an answer to inspect the exact grounded passage with highlighted query terms.",
@@ -817,7 +839,7 @@ def display_chat_messages(show_agent_meta: bool = False) -> None:
             with st.chat_message("assistant"):
                 run_meta = st.session_state.agent_runs_by_msg.get(idx)
                 if run_meta and show_agent_meta:
-                    st.html(
+                    _render_html(
                         ui_theme.render_verdict_bar(
                             verdict=run_meta["review"]["verdict"],
                             grounding_score=run_meta["review"]["grounding_score"],
@@ -841,7 +863,7 @@ def display_chat_messages(show_agent_meta: bool = False) -> None:
                         f'<span id="dm-src-{idx}-{entry.get("source_id") if isinstance(entry, dict) else f"S{s_idx + 1}"}"></span>'
                         for s_idx, entry in enumerate(snippets)
                     )
-                    st.html(anchors)
+                    _render_html(anchors)
                 else:
                     st.markdown(message.content)
                 if run_meta:
@@ -871,7 +893,7 @@ def run_quick_qa_turn(prompt: str, model_name: str, api_key: str) -> None:
                         "I could not find relevant passages meeting the minimum relevance threshold. "
                         "Try lowering 'Min Relevance' in Retrieval Settings or rephrasing your question."
                     )
-                    st.html(ui_theme.render_alert(no_ctx, level="warn"))
+                    _render_html(ui_theme.render_alert(no_ctx, level="warn"))
                     st.session_state.messages.append(AIMessage(content=no_ctx))
                     st.rerun()
                     return
@@ -924,7 +946,7 @@ def run_quick_qa_turn(prompt: str, model_name: str, api_key: str) -> None:
                 st.rerun()
             except Exception as exc:
                 err_msg = rag_utils.classify_error_message(exc)
-                st.html(ui_theme.render_alert(err_msg, level="error"))
+                _render_html(ui_theme.render_alert(err_msg, level="error"))
                 st.session_state.messages.append(AIMessage(content=err_msg))
 
 
@@ -1053,14 +1075,14 @@ def run_multi_agent_turn(
         err_msg = rag_utils.classify_error_message(exc)
         st.session_state.agent_pipeline_status = "ERROR"
         _refresh_dag("ERROR")
-        st.html(ui_theme.render_alert(err_msg, level="error"))
+        _render_html(ui_theme.render_alert(err_msg, level="error"))
         st.session_state.messages.append(AIMessage(content=err_msg))
 
 
 def render_knowledge_base_tab() -> None:
     doc_details = st.session_state.doc_details
     if not doc_details:
-        st.html(
+        _render_html(
             ui_theme.render_empty_state(
                 "Your Knowledge Base is empty",
                 "Launch the zero-key Demo Workspace to inspect pre-indexed chunks, token distributions, and analytics—or upload PDF, Markdown, and TXT files from the Command Bar above.",
@@ -1078,9 +1100,9 @@ def render_knowledge_base_tab() -> None:
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         exts = " · ".join(f"{k.upper()}: {v}" for k, v in summary["ext_counts"].items())
-        st.html(ui_theme.render_metric_card("Corpus Size", f"{summary['total_files']} files", exts))
+        _render_html(ui_theme.render_metric_card("Corpus Size", f"{summary['total_files']} files", exts))
     with c2:
-        st.html(
+        _render_html(
             ui_theme.render_metric_card(
                 "Indexed Chunks",
                 f"{summary['total_chunks']:,}",
@@ -1088,7 +1110,7 @@ def render_knowledge_base_tab() -> None:
             )
         )
     with c3:
-        st.html(
+        _render_html(
             ui_theme.render_metric_card(
                 "Context Footprint",
                 f"~{summary['total_tokens']:,}",
@@ -1097,7 +1119,7 @@ def render_knowledge_base_tab() -> None:
         )
     with c4:
         overlap_pct = int(round((st.session_state.chunk_overlap / max(1, st.session_state.chunk_size)) * 100))
-        st.html(
+        _render_html(
             ui_theme.render_metric_card(
                 "Retrieval Setup",
                 f"Top-{st.session_state.retriever_k}",
@@ -1107,13 +1129,13 @@ def render_knowledge_base_tab() -> None:
 
     manifest_errors = [m for m in st.session_state.doc_manifest if m.get("status") == "error"]
     for err in manifest_errors:
-        st.html(ui_theme.render_alert(f"Skipped {err['name']}: {err['error']}", level="error"))
+        _render_html(ui_theme.render_alert(f"Skipped {err['name']}: {err['error']}", level="error"))
 
     st.caption("DOCUMENT CARDS")
     cols = st.columns(min(3, len(doc_details)))
     for i, doc in enumerate(doc_details):
         with cols[i % len(cols)]:
-            st.html(ui_theme.render_doc_card(doc, summary["total_chunks"]))
+            _render_html(ui_theme.render_doc_card(doc, summary["total_chunks"]))
 
     chart_left, chart_right = st.columns(2, gap="medium")
     with chart_left:
@@ -1220,7 +1242,7 @@ def render_knowledge_base_tab() -> None:
     )
     st.caption(f"Showing {len(filtered_rows)} of {len(chunks)} indexed chunk(s)")
     if not filtered_rows:
-        st.html(
+        _render_html(
             ui_theme.render_empty_state(
                 "No matching chunks",
                 "Try clearing your search term or selecting a different document filter.",
@@ -1229,7 +1251,7 @@ def render_knowledge_base_tab() -> None:
         )
     else:
         for row in filtered_rows[:24]:
-            st.html(ui_theme.render_chunk_card(row, highlight_query=chunk_query))
+            _render_html(ui_theme.render_chunk_card(row, highlight_query=chunk_query))
 
 
 def main() -> None:
@@ -1239,7 +1261,7 @@ def main() -> None:
 
     stats = st.session_state.index_stats
     demo_mode = bool(st.session_state.demo_mode)
-    st.html(
+    _render_html(
         ui_theme.render_header(
             indexed=bool(stats),
             file_count=len(stats["files"]) if stats else 0,
@@ -1250,17 +1272,31 @@ def main() -> None:
     # Top Command Bar (compact popover upload, mode switch, instant demo controls)
     cmd_mode, cmd_upload, cmd_demo, cmd_meta = st.columns([1.65, 1.05, 1.05, 1.25], vertical_alignment="center")
     with cmd_mode:
-        mode = st.segmented_control(
-            "Workspace Mode",
-            ["Multi-Agent Studio", "Quick Q&A"],
-            default=st.session_state.studio_mode,
-            label_visibility="collapsed",
-        )
+        if hasattr(st, "segmented_control"):
+            mode = st.segmented_control(
+                "Workspace Mode",
+                ["Multi-Agent Studio", "Quick Q&A"],
+                default=st.session_state.studio_mode,
+                label_visibility="collapsed",
+            )
+        else:
+            mode = st.radio(
+                "Workspace Mode",
+                ["Multi-Agent Studio", "Quick Q&A"],
+                index=0 if st.session_state.studio_mode == "Multi-Agent Studio" else 1,
+                horizontal=True,
+                label_visibility="collapsed",
+            )
         if mode:
             st.session_state.studio_mode = mode
     with cmd_upload:
         upload_label = f"Corpus ({len(stats['files'])})" if stats else "Upload Docs"
-        with st.popover(upload_label, use_container_width=True):
+        container_ctx = (
+            st.popover(upload_label, use_container_width=True)
+            if hasattr(st, "popover")
+            else st.expander(upload_label, expanded=False)
+        )
+        with container_ctx:
             uploaded_files = st.file_uploader(
                 "Upload PDF, Markdown, or text files",
                 type=["pdf", "txt", "md"],
@@ -1287,7 +1323,7 @@ def main() -> None:
                 st.rerun()
     with cmd_meta:
         model_badge = "DEMO REPLAY" if demo_mode else f"BYOK · {html.escape(str(selected_model))}"
-        st.html(
+        _render_html(
             f'<div style="text-align:right;font-family:var(--dm-font-mono);font-size:0.68rem;'
             f'color:var(--dm-text-muted);padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
             f'{model_badge}</div>'
@@ -1299,7 +1335,7 @@ def main() -> None:
     if not stats:
         hero_left, hero_right = st.columns([2.2, 1.0], gap="medium", vertical_alignment="center")
         with hero_left:
-            st.html(ui_theme.render_demo_hero())
+            _render_html(ui_theme.render_demo_hero())
         with hero_right:
             if st.button("Launch Demo Workspace", type="primary", key="hero_launch_demo", use_container_width=True):
                 launch_demo_workspace("revise_loop", animate=True)
@@ -1308,7 +1344,7 @@ def main() -> None:
                 launch_demo_workspace("fastapi_pass", animate=False)
                 st.rerun()
     else:
-        st.html(
+        _render_html(
             ui_theme.render_kpi_strip(
                 files=len(stats["files"]),
                 sections=stats["pages"],
@@ -1326,7 +1362,7 @@ def main() -> None:
     with tab_workspace:
         manifest_errors = [m for m in st.session_state.doc_manifest if m.get("status") == "error"]
         for err in manifest_errors:
-            st.html(
+            _render_html(
                 ui_theme.render_alert(
                     f"Skipped {err['name']}: {err.get('error', 'unreadable file')}",
                     level="error",
@@ -1355,7 +1391,7 @@ def main() -> None:
             with insp_evidence:
                 render_citation_inspector()
             with insp_trace:
-                st.html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
+                _render_html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
 
         with chat_col:
             display_chat_messages(show_agent_meta=is_agent_mode)
@@ -1363,11 +1399,11 @@ def main() -> None:
             if not stats:
                 c1, c2, c3 = st.columns(3)
                 with c1:
-                    st.html(ui_theme.render_metric_card("Vector Search", "FAISS + MMR", "Diverse relevance ranking"))
+                    _render_html(ui_theme.render_metric_card("Vector Search", "FAISS + MMR", "Diverse relevance ranking"))
                 with c2:
-                    st.html(ui_theme.render_metric_card("Citations", "Grounded [Sx]", "Click chips to highlight text"))
+                    _render_html(ui_theme.render_metric_card("Citations", "Grounded [Sx]", "Click chips to highlight text"))
                 with c3:
-                    st.html(ui_theme.render_metric_card("Agent Studio", "5-Node DAG", "Router → Verify → Synthesize"))
+                    _render_html(ui_theme.render_metric_card("Agent Studio", "5-Node DAG", "Router → Verify → Synthesize"))
 
             triggered_prompt = None
             if demo_mode:
