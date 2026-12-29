@@ -1,54 +1,54 @@
 import asyncio
 from datetime import datetime
-import importlib
 import os
 from pathlib import Path
 import sys
 import tempfile
+from typing import Any
 
 _APP_DIR = str(Path(__file__).resolve().parent)
 if _APP_DIR not in sys.path:
     sys.path.insert(0, _APP_DIR)
 
+import altair as alt
 from dotenv import load_dotenv
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain_community.document_loaders import PyPDFLoader, TextLoader
+from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.vectorstores import FAISS
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+import pandas as pd
 import streamlit as st
 
+import agents
 import rag_utils
+import ui_theme
 
-rag_utils = importlib.reload(rag_utils)
+
 AVAILABLE_MODELS = rag_utils.AVAILABLE_MODELS
 DEFAULT_EMBEDDING_MODEL = rag_utils.DEFAULT_EMBEDDING_MODEL
 PLACEHOLDER_KEY = rag_utils.PLACEHOLDER_KEY
-build_contextual_query = rag_utils.build_contextual_query
-classify_error_message = rag_utils.classify_error_message
-export_chat_history = rag_utils.export_chat_history
-extract_source_snippets = rag_utils.extract_source_snippets
-format_docs = rag_utils.format_docs
-validate_api_key = rag_utils.validate_api_key
-
-
-CHUNK_SIZE = 1000
-CHUNK_OVERLAP = 150
-RETRIEVER_K = 4
+CHUNK_SIZE = rag_utils.DEFAULT_CHUNK_SIZE
+CHUNK_OVERLAP = rag_utils.DEFAULT_CHUNK_OVERLAP
+RETRIEVER_K = rag_utils.DEFAULT_RETRIEVER_K
 
 DEFAULT_SYSTEM_MESSAGE = (
     "You are DocMind, a precise document analysis assistant. "
     "Answer questions using only the provided document excerpts. "
-    "Cite page numbers or filenames when relevant. "
-    "If the answer is not present in the excerpts, state that clearly."
+    "Cite supporting sources inline using their exact bracketed IDs (for example [S1], [S2]). "
+    "Never invent source IDs that are not present in the context. "
+    "If the answer is not present in the excerpts, state that clearly. "
+    "At the very end of your response, append a newline followed by "
+    "---FOLLOWUPS--- and 3 short, document-grounded follow-up questions as bullet items."
 )
 
 STARTER_PROMPTS = [
     "Summarize the key takeaways from the uploaded documents.",
     "Outline the main topics and structure covered.",
     "What concrete recommendations or action items are mentioned?",
+    "Identify important terms, constraints, or caveats mentioned.",
 ]
 
 load_dotenv()
@@ -60,47 +60,60 @@ except RuntimeError:
 
 
 def init_session_state() -> None:
-    if "messages" not in st.session_state:
-        st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
-    if "sources_by_msg" not in st.session_state:
-        st.session_state.sources_by_msg = {}
-    if "index_stats" not in st.session_state:
-        st.session_state.index_stats = None
+    st.session_state.setdefault("messages", [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)])
+    st.session_state.setdefault("sources_by_msg", {})
+    st.session_state.setdefault("index_stats", None)
+    st.session_state.setdefault("doc_details", [])
+    st.session_state.setdefault("doc_manifest", [])
+    st.session_state.setdefault("vector_store", None)
+    st.session_state.setdefault("studio_mode", "Quick Q&A")
+    st.session_state.setdefault("chunk_size", CHUNK_SIZE)
+    st.session_state.setdefault("chunk_overlap", CHUNK_OVERLAP)
+    st.session_state.setdefault("retriever_k", RETRIEVER_K)
+    st.session_state.setdefault("search_mode", "Diverse (MMR)")
+    st.session_state.setdefault("mmr_lambda", rag_utils.DEFAULT_MMR_LAMBDA)
+    st.session_state.setdefault("min_score", rag_utils.DEFAULT_MIN_SCORE)
+    st.session_state.setdefault("doc_filter", [])
+    st.session_state.setdefault("indexed_chunk_config", None)
+    st.session_state.setdefault("active_citation", None)
+    st.session_state.setdefault("follow_ups", [])
+    st.session_state.setdefault("agent_pipeline_state", ui_theme.default_pipeline_state())
+    st.session_state.setdefault("agent_trace_log", [])
+    st.session_state.setdefault("agent_runs_by_msg", {})
+    st.session_state.setdefault("latest_agent_result", None)
 
 
 def configure_page() -> None:
     st.set_page_config(
-        page_title="DocMind — Document Q&A",
-        layout="centered",
+        page_title="DocMind Studio — RAG & Multi-Agent Workbench",
+        layout="wide",
+        initial_sidebar_state="expanded",
     )
-    st.markdown(
-        """
-        <style>
-        .block-container {
-            max-width: 780px;
-            padding-top: 2.2rem;
-            padding-bottom: 3rem;
-        }
-        .docmind-subtitle {
-            color: #64748b;
-            font-size: 0.98rem;
-            margin-top: -0.6rem;
-            margin-bottom: 1.5rem;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.title("DocMind")
-    st.markdown(
-        '<p class="docmind-subtitle">Grounded Q&A over PDF, Markdown, and text documents.</p>',
-        unsafe_allow_html=True,
-    )
+    st.html(ui_theme.STUDIO_CSS)
+
+
+def reset_session_docs() -> None:
+    st.session_state.pop("retriever", None)
+    st.session_state.vector_store = None
+    st.session_state.index_stats = None
+    st.session_state.doc_details = []
+    st.session_state.doc_manifest = []
+    st.session_state.doc_filter = []
+    st.session_state.indexed_chunk_config = None
+    st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
+    st.session_state.sources_by_msg = {}
+    st.session_state.follow_ups = []
+    st.session_state.active_citation = None
+    st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
+    st.session_state.agent_trace_log = []
+    st.session_state.agent_runs_by_msg = {}
+    st.session_state.latest_agent_result = None
 
 
 def handle_sidebar() -> tuple[str, str | None]:
-    st.sidebar.header("Settings")
+    st.sidebar.html(ui_theme.render_sidebar_brand())
 
+    st.sidebar.caption("API CONNECTION")
     env_key = os.getenv("GOOGLE_API_KEY", "")
     default_key = st.session_state.get(
         "api_key", "" if env_key == PLACEHOLDER_KEY else env_key
@@ -109,31 +122,73 @@ def handle_sidebar() -> tuple[str, str | None]:
         "Gemini API Key",
         type="password",
         placeholder="AIza...",
-        help="Stored only in your current browser session.",
+        help="Stored only in your current browser session (never written to process env).",
         value=default_key,
     )
 
-    level, message = validate_api_key(api_key)
+    level, message = rag_utils.validate_api_key(api_key)
     if level == "ok":
-        st.session_state.api_key = api_key
-        os.environ["GOOGLE_API_KEY"] = api_key
-        st.sidebar.caption(message)
+        st.session_state.api_key = api_key.strip()
+        st.sidebar.caption(f"● {message}")
     elif level == "warn":
-        st.session_state.api_key = api_key
+        st.session_state.api_key = api_key.strip()
         st.sidebar.warning(message)
     elif level == "error":
-        st.session_state.api_key = api_key
+        st.session_state.api_key = ""
         st.sidebar.error(message)
     else:
+        st.session_state.api_key = ""
         st.sidebar.caption(message)
 
     selected_model = st.sidebar.selectbox(
         "Model",
         AVAILABLE_MODELS,
         index=0,
-        help="Gemini model used for response generation.",
+        help="Gemini model used for response synthesis.",
     )
     st.session_state.model = selected_model
+
+    with st.sidebar.expander("Retrieval Settings", expanded=False):
+        st.session_state.search_mode = st.selectbox(
+            "Search Strategy",
+            ["Diverse (MMR)", "Similarity"],
+            index=0 if st.session_state.search_mode == "Diverse (MMR)" else 1,
+        )
+        st.session_state.retriever_k = st.slider(
+            "Top-K Sources", 2, 10, int(st.session_state.retriever_k)
+        )
+        st.session_state.mmr_lambda = st.slider(
+            "Diversity (λ)", 0.2, 1.0, float(st.session_state.mmr_lambda), 0.05
+        )
+        st.session_state.min_score = st.slider(
+            "Min Relevance", 0.0, 0.7, float(st.session_state.min_score), 0.05
+        )
+        st.session_state.chunk_size = st.slider(
+            "Chunk Size", 500, 2000, int(st.session_state.chunk_size), 100
+        )
+        st.session_state.chunk_overlap = st.slider(
+            "Chunk Overlap", 50, 400, int(st.session_state.chunk_overlap), 25
+        )
+
+        if st.session_state.doc_details:
+            doc_names = [d["name"] for d in st.session_state.doc_details]
+            st.session_state.doc_filter = st.multiselect(
+                "Filter Documents",
+                options=doc_names,
+                default=[n for n in st.session_state.doc_filter if n in doc_names],
+            )
+
+        active_cfg = st.session_state.indexed_chunk_config
+        cur_cfg = (st.session_state.chunk_size, st.session_state.chunk_overlap)
+        if active_cfg and active_cfg != cur_cfg:
+            st.caption("Re-index to apply chunk size/overlap changes.")
+
+    stats = st.session_state.index_stats
+    if stats:
+        st.sidebar.divider()
+        st.sidebar.caption(
+            f"KNOWLEDGE BASE · {len(stats['files'])} file(s) · {stats['chunks']} chunks"
+        )
 
     st.sidebar.divider()
     col1, col2 = st.sidebar.columns(2)
@@ -141,26 +196,53 @@ def handle_sidebar() -> tuple[str, str | None]:
         if st.button("Clear Chat", use_container_width=True):
             st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
             st.session_state.sources_by_msg = {}
+            st.session_state.follow_ups = []
+            st.session_state.active_citation = None
+            st.session_state.agent_trace_log = []
+            st.session_state.agent_runs_by_msg = {}
+            st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
+            st.session_state.latest_agent_result = None
             st.rerun()
     with col2:
         if st.button("Reset Docs", use_container_width=True):
-            st.session_state.pop("retriever", None)
-            st.session_state.index_stats = None
-            st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
-            st.session_state.sources_by_msg = {}
+            reset_session_docs()
             st.rerun()
 
     message_count = len(st.session_state.messages) - 1
     if message_count > 0:
         st.sidebar.download_button(
-            "Export Markdown",
-            export_chat_history(st.session_state.messages),
+            "Export Chat (.md)",
+            rag_utils.export_chat_markdown(
+                st.session_state.messages,
+                st.session_state.sources_by_msg,
+                model_name=selected_model,
+                index_stats=stats,
+            ),
             f"docmind_chat_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
             "text/markdown",
             use_container_width=True,
         )
+        st.sidebar.download_button(
+            "Export Session (.json)",
+            rag_utils.export_session_json(
+                st.session_state.messages,
+                st.session_state.sources_by_msg,
+                list(st.session_state.agent_runs_by_msg.values()),
+            ),
+            f"docmind_session_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+            "application/json",
+            use_container_width=True,
+        )
+    if st.session_state.latest_agent_result is not None:
+        st.sidebar.download_button(
+            "Export Research Brief (.md)",
+            agents.export_brief_markdown(st.session_state.latest_agent_result),
+            f"docmind_brief_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
+            "text/markdown",
+            use_container_width=True,
+        )
 
-    return selected_model, st.session_state.get("api_key")
+    return selected_model, (st.session_state.get("api_key") or None)
 
 
 def index_uploaded_files(uploaded_files) -> None:
@@ -172,55 +254,136 @@ def index_uploaded_files(uploaded_files) -> None:
         st.error("Select at least one PDF, TXT, or MD file to index.")
         return
 
-    all_docs = []
+    chunk_size = int(st.session_state.chunk_size)
+    chunk_overlap = int(st.session_state.chunk_overlap)
+    all_lc_docs: list[Document] = []
+    doc_details: list[dict[str, Any]] = []
+    doc_manifest: list[dict[str, Any]] = []
+    seen_hashes: set[str] = set()
+    total_deduped = 0
+    total_sections = 0
     temp_paths: list[str] = []
 
-    with st.spinner("Indexing documents..."):
+    with st.spinner("Indexing documents with rich metadata & deduplication..."):
         try:
             for uploaded_file in uploaded_files:
-                suffix = f".{uploaded_file.name.split('.')[-1].lower()}"
-                with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                    tmp.write(uploaded_file.getvalue())
-                    tmp_path = tmp.name
-                temp_paths.append(tmp_path)
+                file_name = uploaded_file.name
+                raw_bytes = uploaded_file.getvalue()
+                file_hash = rag_utils.short_hash(raw_bytes, length=12)
+                file_type = rag_utils.detect_file_type(file_name)
+                size_kb = len(raw_bytes) / 1024.0
 
-                if suffix == ".pdf":
-                    docs = PyPDFLoader(tmp_path).load()
-                else:
-                    docs = TextLoader(tmp_path, encoding="utf-8").load()
+                try:
+                    raw_items: list[dict[str, Any]] = []
+                    page_count = 0
+                    if file_type == "pdf":
+                        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+                            tmp.write(raw_bytes)
+                            tmp_path = tmp.name
+                        temp_paths.append(tmp_path)
+                        pdf_docs = PyPDFLoader(tmp_path).load()
+                        page_texts = [d.page_content or "" for d in pdf_docs]
+                        cleaned_pages = rag_utils.strip_repeated_headers_footers(page_texts)
+                        page_count = len(cleaned_pages)
+                        for p_idx, p_text in enumerate(cleaned_pages, start=1):
+                            if not p_text.strip():
+                                continue
+                            sec_items = rag_utils.chunk_document_text(
+                                p_text, "txt", chunk_size=chunk_size, chunk_overlap=chunk_overlap
+                            )
+                            for item in sec_items:
+                                item["page"] = p_idx
+                                raw_items.append(item)
+                    else:
+                        decoded = rag_utils.decode_text_bytes(raw_bytes)
+                        raw_items = rag_utils.chunk_document_text(
+                            decoded, file_type, chunk_size=chunk_size, chunk_overlap=chunk_overlap
+                        )
+                        page_count = max(1, len({i.get("section") for i in raw_items if i.get("section")}) or 1)
 
-                for doc in docs:
-                    doc.metadata["doc_name"] = uploaded_file.name
-                all_docs.extend(docs)
+                    records, deduped = rag_utils.enrich_chunks(
+                        raw_items,
+                        doc_name=file_name,
+                        doc_hash=file_hash,
+                        file_type=file_type,
+                        seen_hashes=seen_hashes,
+                    )
+                    total_deduped += deduped
+                    file_chars = sum(len(r.text) for r in records)
+                    total_sections += page_count
 
-            splitter = RecursiveCharacterTextSplitter(
-                chunk_size=CHUNK_SIZE,
-                chunk_overlap=CHUNK_OVERLAP,
-            )
-            chunks = splitter.split_documents(all_docs)
-            if not chunks:
+                    for rec in records:
+                        meta: dict[str, Any] = {
+                            "chunk_id": rec.chunk_id,
+                            "doc_name": rec.doc_name,
+                            "doc_hash": rec.doc_hash,
+                            "file_type": rec.file_type,
+                            "section": rec.section,
+                            "chunk_index": rec.chunk_index,
+                            "total_chunks": rec.total_chunks,
+                            "token_estimate": rec.token_estimate,
+                        }
+                        if rec.page is not None:
+                            meta["page"] = rec.page
+                            meta["page_indexed"] = True
+                        all_lc_docs.append(Document(page_content=rec.text, metadata=meta))
+
+                    doc_details.append(
+                        {
+                            "name": file_name,
+                            "ext": file_type,
+                            "size_kb": size_kb,
+                            "pages": page_count,
+                            "chunks": len(records),
+                            "chars": file_chars,
+                            "hash": file_hash,
+                        }
+                    )
+                    doc_manifest.append(
+                        {"name": file_name, "status": "ok", "chunks": len(records), "deduped": deduped}
+                    )
+                except Exception as file_exc:
+                    safe_err = rag_utils.sanitize_error_text(str(file_exc))
+                    doc_manifest.append(
+                        {"name": file_name, "status": "error", "error": safe_err[:160]}
+                    )
+
+            if not all_lc_docs:
                 st.error(
                     "No readable text was found in the uploaded file(s). "
                     "Use text-based PDF, Markdown, or TXT files."
                 )
                 return
 
-            embeddings = GoogleGenerativeAIEmbeddings(model=DEFAULT_EMBEDDING_MODEL)
-            vector_store = FAISS.from_documents(chunks, embeddings)
+            embeddings = GoogleGenerativeAIEmbeddings(
+                model=DEFAULT_EMBEDDING_MODEL,
+                google_api_key=user_api_key,
+            )
+            vector_store = FAISS.from_documents(all_lc_docs, embeddings)
+            st.session_state.vector_store = vector_store
             st.session_state["retriever"] = vector_store.as_retriever(
                 search_type="similarity",
-                search_kwargs={"k": RETRIEVER_K},
+                search_kwargs={"k": int(st.session_state.retriever_k)},
             )
+            st.session_state.doc_details = doc_details
+            st.session_state.doc_manifest = doc_manifest
+            st.session_state.indexed_chunk_config = (chunk_size, chunk_overlap)
             st.session_state.index_stats = {
-                "files": [f.name for f in uploaded_files],
-                "pages": len(all_docs),
-                "chunks": len(chunks),
+                "files": [d["name"] for d in doc_details],
+                "pages": total_sections,
+                "chunks": len(all_lc_docs),
+                "deduped": total_deduped,
             }
             st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
             st.session_state.sources_by_msg = {}
+            st.session_state.follow_ups = []
+            st.session_state.active_citation = None
+            st.session_state.agent_runs_by_msg = {}
+            st.session_state.latest_agent_result = None
             st.rerun()
         except Exception as exc:
-            st.error(f"Failed to index documents: {exc}")
+            safe_msg = rag_utils.classify_error_message(exc)
+            st.html(ui_theme.render_alert(f"Indexing failed: {safe_msg}", level="error"))
         finally:
             for path in temp_paths:
                 if os.path.exists(path):
@@ -228,35 +391,211 @@ def index_uploaded_files(uploaded_files) -> None:
 
 
 @st.cache_resource
-def get_chat_model(model_name: str, api_key_keyed_for_cache: str | None):
-    return ChatGoogleGenerativeAI(model=model_name, temperature=0.2)
+def get_chat_model(model_name: str, api_key: str, temperature: float = 0.2):
+    return ChatGoogleGenerativeAI(
+        model=model_name,
+        google_api_key=api_key,
+        temperature=temperature,
+        max_retries=2,
+        request_timeout=45,
+    )
 
 
-def display_chat_messages() -> None:
+def retrieve_scored_chunks(
+    query: str,
+    k: int | None = None,
+    use_mmr: bool | None = None,
+    doc_filter: tuple[str, ...] | list[str] | None = None,
+    min_score: float | None = None,
+) -> list[dict[str, Any]]:
+    """Retrieve normalized scored chunks from the active FAISS vector store."""
+    vector_store = st.session_state.get("vector_store")
+    if vector_store is None:
+        return []
+
+    target_k = int(k if k is not None else st.session_state.retriever_k)
+    mmr_enabled = (
+        use_mmr
+        if use_mmr is not None
+        else (st.session_state.search_mode == "Diverse (MMR)")
+    )
+    allowed_docs = set(
+        doc_filter if doc_filter is not None else st.session_state.doc_filter
+    )
+    threshold = float(min_score if min_score is not None else st.session_state.min_score)
+
+    fetch_k = max(12, target_k * 3) if (mmr_enabled or allowed_docs) else target_k
+    raw_with_scores = vector_store.similarity_search_with_score(query, k=fetch_k)
+
+    candidates: list[dict[str, Any]] = []
+    for doc, dist in raw_with_scores:
+        meta = getattr(doc, "metadata", {}) or {}
+        doc_name = str(meta.get("doc_name") or meta.get("source") or "Document")
+        if allowed_docs and doc_name not in allowed_docs:
+            continue
+        score = rag_utils.normalize_faiss_score(dist, metric="l2")
+        if score < threshold:
+            continue
+        page_val = meta.get("page")
+        page_num = (
+            page_val
+            if (isinstance(page_val, int) and meta.get("page_indexed"))
+            else (page_val + 1 if isinstance(page_val, int) else None)
+        )
+        candidates.append(
+            {
+                "chunk_id": str(meta.get("chunk_id") or rag_utils.short_hash(doc.page_content)),
+                "doc_name": doc_name,
+                "page": page_num,
+                "section": meta.get("section"),
+                "score": round(score, 4),
+                "text": doc.page_content,
+                "doc": doc,
+            }
+        )
+
+    if mmr_enabled and len(candidates) > target_k:
+        try:
+            mmr_docs = vector_store.max_marginal_relevance_search(
+                query,
+                k=target_k,
+                fetch_k=fetch_k,
+                lambda_mult=float(st.session_state.mmr_lambda),
+            )
+            by_chunk_id = {c["chunk_id"]: c for c in candidates}
+            ordered = []
+            for d in mmr_docs:
+                cid = str((d.metadata or {}).get("chunk_id") or rag_utils.short_hash(d.page_content))
+                if cid in by_chunk_id:
+                    ordered.append(by_chunk_id[cid])
+            if ordered:
+                candidates = ordered
+        except Exception:
+            pass
+
+    selected = candidates[:target_k]
+    for i, item in enumerate(selected, start=1):
+        item["source_id"] = f"S{i}"
+        parts = [item["doc_name"]]
+        if isinstance(item["page"], int):
+            parts.append(f"Page {item['page']}")
+        if item.get("section"):
+            parts.append(str(item["section"]))
+        item["label"] = " · ".join(parts)
+        item["excerpt"] = " ".join(item["text"].split())[:320] + (
+            "..." if len(item["text"]) > 320 else ""
+        )
+    return selected
+
+
+def _build_llm_callable(model_name: str, api_key: str):
+    def _call(system_prompt: str, user_prompt: str, temperature: float, role_name: str) -> str:
+        # Keep model choice consistent while honoring per-role temperature
+        llm = get_chat_model(model_name, api_key, temperature=temperature)
+        prompt = ChatPromptTemplate.from_messages(
+            [("system", "{sys}"), ("human", "{usr}")]
+        )
+        chain = prompt | llm | StrOutputParser()
+        return chain.invoke({"sys": system_prompt, "usr": user_prompt})
+
+    return _call
+
+
+def render_citation_inspector() -> None:
+    st.caption("CITATION INSPECTOR")
+    active = st.session_state.get("active_citation")
+    if active:
+        st.html(
+            ui_theme.render_citation_card(
+                label=f"[{active.get('source_id', 'S')}] {active.get('label', 'Source')}",
+                excerpt=active.get("excerpt", ""),
+                score=active.get("score"),
+            )
+        )
+    else:
+        st.html(
+            '<div class="dm-bento-card">'
+            '<div class="dm-metric-label">No source selected</div>'
+            '<div class="dm-metric-sub" style="margin-top:6px;">'
+            'Click any citation chip beneath an answer to inspect the exact grounded passage here.'
+            '</div></div>'
+        )
+
+    latest_sources = None
+    for idx in sorted(st.session_state.sources_by_msg.keys(), reverse=True):
+        if st.session_state.sources_by_msg[idx]:
+            latest_sources = st.session_state.sources_by_msg[idx]
+            break
+    if latest_sources:
+        st.caption(f"LATEST CITED ({len(latest_sources)})")
+        for s_idx, entry in enumerate(latest_sources[:6]):
+            label = entry.get("label", "Source") if isinstance(entry, dict) else entry[0]
+            sid = entry.get("source_id", f"S{s_idx+1}") if isinstance(entry, dict) else f"S{s_idx+1}"
+            if st.button(f"{sid} · {label}", key=f"insp_{sid}_{s_idx}", use_container_width=True):
+                if isinstance(entry, dict):
+                    st.session_state.active_citation = entry
+                else:
+                    st.session_state.active_citation = {
+                        "source_id": sid,
+                        "label": entry[0],
+                        "excerpt": entry[1],
+                    }
+                st.rerun()
+
+
+def render_message_sources(msg_idx: int, snippets: list) -> None:
+    if not snippets:
+        return
+    cols = st.columns(min(4, len(snippets)))
+    for s_idx, entry in enumerate(snippets):
+        col = cols[s_idx % len(cols)]
+        if isinstance(entry, dict):
+            sid = entry.get("source_id", f"S{s_idx+1}")
+            label = entry.get("label", "Source")
+            chip_text = f"{sid} · {label[:22]}"
+            payload = entry
+        else:
+            sid = f"S{s_idx+1}"
+            label = entry[0]
+            chip_text = f"{sid} · {label[:22]}"
+            payload = {"source_id": sid, "label": entry[0], "excerpt": entry[1]}
+        if col.button(chip_text, key=f"cite_{msg_idx}_{s_idx}", use_container_width=True):
+            st.session_state.active_citation = payload
+            st.rerun()
+
+
+def display_chat_messages(show_agent_meta: bool = False) -> None:
     for idx, message in enumerate(st.session_state.messages[1:], start=1):
         if isinstance(message, HumanMessage):
             with st.chat_message("user"):
                 st.write(message.content)
         elif isinstance(message, AIMessage):
             with st.chat_message("assistant"):
+                run_meta = st.session_state.agent_runs_by_msg.get(idx)
+                if run_meta and show_agent_meta:
+                    st.html(
+                        ui_theme.render_verdict_bar(
+                            verdict=run_meta["review"]["verdict"],
+                            grounding_score=run_meta["review"]["grounding_score"],
+                            evidence_count=run_meta["evidence_count"],
+                            revisions=run_meta["revisions_used"],
+                            total_ms=run_meta["total_duration_ms"],
+                        )
+                    )
                 st.markdown(message.content)
                 snippets = st.session_state.sources_by_msg.get(idx)
                 if snippets:
-                    with st.expander(f"Sources ({len(snippets)})"):
-                        for label, excerpt in snippets:
-                            st.markdown(f"**{label}**")
-                            st.caption(excerpt)
+                    render_message_sources(idx, snippets)
+                if run_meta:
+                    with st.expander(f"Agent Trace & Handoffs ({len(run_meta['steps'])} steps)"):
+                        st.markdown(rag_utils.format_agent_trace_markdown(run_meta["steps"]))
+                        if run_meta.get("handoffs"):
+                            st.caption("Handoffs")
+                            for h in run_meta["handoffs"]:
+                                st.caption(f"`{h['from_agent']}` → `{h['to_agent']}` · {h['summary']}")
 
 
-def run_chat_turn(prompt: str, chat_model) -> None:
-    retriever = st.session_state.get("retriever")
-    if not retriever:
-        with st.chat_message("assistant"):
-            msg = "Index at least one document first to ask questions."
-            st.info(msg)
-            st.session_state.messages.append(AIMessage(content=msg))
-        return
-
+def run_quick_qa_turn(prompt: str, model_name: str, api_key: str) -> None:
     st.session_state.messages.append(HumanMessage(content=prompt))
     with st.chat_message("user"):
         st.write(prompt)
@@ -264,52 +603,59 @@ def run_chat_turn(prompt: str, chat_model) -> None:
     with st.chat_message("assistant"):
         with st.spinner("Searching documents..."):
             try:
-                retrieval_query = build_contextual_query(
+                retrieval_query = rag_utils.build_contextual_query(
                     prompt, st.session_state.messages[:-1]
                 )
-                retrieved_docs = retriever.invoke(retrieval_query)
-                if not retrieved_docs:
-                    no_ctx = "I could not find relevant passages in the indexed documents."
+                scored_chunks = retrieve_scored_chunks(retrieval_query)
+                if not scored_chunks:
+                    no_ctx = (
+                        "I could not find relevant passages meeting the minimum relevance threshold. "
+                        "Try lowering 'Min Relevance' in Retrieval Settings or rephrasing your question."
+                    )
                     st.warning(no_ctx)
                     st.session_state.messages.append(AIMessage(content=no_ctx))
+                    st.rerun()
                     return
 
-                context = format_docs(retrieved_docs)
+                context = rag_utils.format_numbered_context(scored_chunks)
+                chat_model = get_chat_model(model_name, api_key, temperature=0.2)
                 chat_prompt = ChatPromptTemplate.from_messages(
                     [
                         ("system", DEFAULT_SYSTEM_MESSAGE),
                         MessagesPlaceholder("history"),
-                        (
-                            "human",
-                            "Context:\n{context}\n\nQuestion: {question}",
-                        ),
+                        ("human", "Context:\n{context}\n\nQuestion: {question}"),
                     ]
                 )
                 chain = chat_prompt | chat_model | StrOutputParser()
-                history_window = [
-                    m for m in st.session_state.messages[1:-1][-6:]
-                ]
+                history_window = list(st.session_state.messages[1:-1][-6:])
 
                 placeholder = st.empty()
-                full_response = ""
+                raw_response = ""
                 for chunk in chain.stream(
-                    {
-                        "history": history_window,
-                        "context": context,
-                        "question": prompt,
-                    }
+                    {"history": history_window, "context": context, "question": prompt}
                 ):
                     if chunk:
-                        full_response += chunk
-                        placeholder.markdown(full_response + "▌")
+                        raw_response += chunk
+                        display_partial = raw_response.split("---FOLLOWUPS---", 1)[0]
+                        placeholder.markdown(display_partial + "▌")
 
-                if full_response.strip():
-                    placeholder.markdown(full_response)
-                    st.session_state.messages.append(AIMessage(content=full_response))
+                clean_answer, follow_ups = rag_utils.split_answer_and_followups(raw_response)
+                if clean_answer.strip():
+                    placeholder.markdown(clean_answer)
+                    st.session_state.messages.append(AIMessage(content=clean_answer))
                     msg_index = len(st.session_state.messages) - 1
-                    st.session_state.sources_by_msg[msg_index] = extract_source_snippets(
-                        retrieved_docs
-                    )
+                    st.session_state.sources_by_msg[msg_index] = [
+                        {
+                            "source_id": c["source_id"],
+                            "label": c["label"],
+                            "excerpt": c["excerpt"],
+                            "score": c["score"],
+                            "chunk_id": c["chunk_id"],
+                        }
+                        for c in scored_chunks
+                    ]
+                    st.session_state.follow_ups = follow_ups
+                    st.session_state.active_citation = st.session_state.sources_by_msg[msg_index][0]
                 else:
                     empty_msg = "No response received from the model. Try again or switch models."
                     placeholder.error(empty_msg)
@@ -317,9 +663,213 @@ def run_chat_turn(prompt: str, chat_model) -> None:
 
                 st.rerun()
             except Exception as exc:
-                err_msg = classify_error_message(exc)
-                st.error(err_msg)
+                err_msg = rag_utils.classify_error_message(exc)
+                st.html(ui_theme.render_alert(err_msg, level="error"))
                 st.session_state.messages.append(AIMessage(content=err_msg))
+
+
+def run_multi_agent_turn(
+    prompt: str,
+    model_name: str,
+    api_key: str,
+    pipeline_slot,
+    feed_slot,
+) -> None:
+    st.session_state.messages.append(HumanMessage(content=prompt))
+    st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
+    st.session_state.agent_trace_log = []
+    pipeline_slot.html(ui_theme.render_pipeline(st.session_state.agent_pipeline_state, "RUNNING"))
+
+    def _on_event(event_type: str, payload: dict[str, Any]) -> None:
+        state = st.session_state.agent_pipeline_state
+        now_ts = datetime.now().strftime("%H:%M:%S")
+        if event_type == "step_start":
+            node_id = ui_theme.AGENT_ROLE_TO_NODE.get(payload["agent"], "router")
+            state[node_id] = {"status": "running", "meta": payload.get("meta", "Working...")}
+            pipeline_slot.html(ui_theme.render_pipeline(state, "RUNNING"))
+        elif event_type == "step_done":
+            step = payload["step"]
+            node_id = ui_theme.AGENT_ROLE_TO_NODE.get(step.agent, "router")
+            state[node_id] = {"status": step.status, "meta": step.summary}
+            st.session_state.agent_trace_log.append(
+                {
+                    "agent": step.label,
+                    "color": agents.AGENT_COLORS.get(step.agent, "#22D3EE"),
+                    "time": now_ts,
+                    "duration_ms": step.duration_ms,
+                    "summary": step.summary,
+                }
+            )
+            pipeline_slot.html(ui_theme.render_pipeline(state, "RUNNING"))
+            feed_slot.html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
+        elif event_type == "handoff":
+            h = payload["handoff"]
+            st.session_state.agent_trace_log.append(
+                {
+                    "agent": f"{h.from_agent} → {h.to_agent}",
+                    "color": agents.AGENT_COLORS.get(h.from_agent, "#818CF8"),
+                    "time": now_ts,
+                    "summary": h.summary,
+                }
+            )
+            feed_slot.html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
+
+    cfg = agents.OrchestrationConfig(
+        k_per_query=int(st.session_state.retriever_k),
+        min_score=float(st.session_state.min_score),
+        use_mmr=(st.session_state.search_mode == "Diverse (MMR)"),
+        doc_filter=tuple(st.session_state.doc_filter),
+    )
+
+    try:
+        result = agents.run_agent_team(
+            question=prompt,
+            retrieve_fn=lambda q, k, use_mmr, doc_filter: retrieve_scored_chunks(
+                q, k=k, use_mmr=use_mmr, doc_filter=doc_filter, min_score=cfg.min_score
+            ),
+            llm_fn=_build_llm_callable(model_name, api_key),
+            config=cfg,
+            on_event=_on_event,
+        )
+        pipeline_slot.html(
+            ui_theme.render_pipeline(
+                st.session_state.agent_pipeline_state,
+                result.review.verdict,
+                result.total_duration_ms,
+            )
+        )
+        st.session_state.messages.append(AIMessage(content=result.final_markdown))
+        msg_idx = len(st.session_state.messages) - 1
+        st.session_state.sources_by_msg[msg_idx] = [
+            {
+                "source_id": item.source_id,
+                "label": item.display_label(),
+                "excerpt": " ".join(item.text.split())[:320] + ("..." if len(item.text) > 320 else ""),
+                "score": item.score,
+                "chunk_id": item.chunk_id,
+            }
+            for item in result.evidence
+        ]
+        st.session_state.agent_runs_by_msg[msg_idx] = {
+            "title": result.title,
+            "intent": result.intent,
+            "evidence_count": len(result.evidence),
+            "revisions_used": result.revisions_used,
+            "total_duration_ms": result.total_duration_ms,
+            "review": {
+                "verdict": result.review.verdict,
+                "grounding_score": result.review.grounding_score,
+                "issues": result.review.issues,
+            },
+            "steps": [
+                {
+                    "agent": s.agent,
+                    "label": s.label,
+                    "status": s.status,
+                    "duration_ms": s.duration_ms,
+                    "summary": s.summary,
+                }
+                for s in result.steps
+            ],
+            "handoffs": [
+                {"from_agent": h.from_agent, "to_agent": h.to_agent, "summary": h.summary}
+                for h in result.handoffs
+            ],
+        }
+        st.session_state.latest_agent_result = result
+        st.session_state.follow_ups = result.follow_ups
+        if st.session_state.sources_by_msg[msg_idx]:
+            st.session_state.active_citation = st.session_state.sources_by_msg[msg_idx][0]
+        st.rerun()
+    except Exception as exc:
+        err_msg = rag_utils.classify_error_message(exc)
+        pipeline_slot.html(ui_theme.render_pipeline(st.session_state.agent_pipeline_state, "ERROR"))
+        st.html(ui_theme.render_alert(err_msg, level="error"))
+        st.session_state.messages.append(AIMessage(content=err_msg))
+
+
+def render_knowledge_base_tab() -> None:
+    doc_details = st.session_state.doc_details
+    if not doc_details:
+        st.info("Upload and index PDF, Markdown, or TXT documents to view corpus health and analytics.")
+        return
+
+    summary = rag_utils.build_corpus_summary(doc_details)
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        exts = " · ".join(f"{k.upper()}: {v}" for k, v in summary["ext_counts"].items())
+        st.html(ui_theme.render_metric_card("Corpus Size", f"{summary['total_files']} files", exts))
+    with c2:
+        st.html(
+            ui_theme.render_metric_card(
+                "Indexed Chunks",
+                f"{summary['total_chunks']:,}",
+                f"Avg {summary['avg_chars_per_chunk']} chars/chunk",
+            )
+        )
+    with c3:
+        st.html(
+            ui_theme.render_metric_card(
+                "Context Footprint",
+                f"~{summary['total_tokens']:,}",
+                "Estimated tokens across index",
+            )
+        )
+    with c4:
+        overlap_pct = int(round((st.session_state.chunk_overlap / max(1, st.session_state.chunk_size)) * 100))
+        st.html(
+            ui_theme.render_metric_card(
+                "Retrieval Setup",
+                f"Top-{st.session_state.retriever_k}",
+                f"{st.session_state.search_mode} · {overlap_pct}% overlap",
+            )
+        )
+
+    manifest_errors = [m for m in st.session_state.doc_manifest if m.get("status") == "error"]
+    if manifest_errors:
+        for err in manifest_errors:
+            st.html(ui_theme.render_alert(f"Skipped {err['name']}: {err['error']}", level="error"))
+
+    st.caption("DOCUMENT CARDS")
+    cols = st.columns(min(3, len(doc_details)))
+    for i, doc in enumerate(doc_details):
+        with cols[i % len(cols)]:
+            st.html(ui_theme.render_doc_card(doc, summary["total_chunks"]))
+
+    st.caption("CHUNKS PER DOCUMENT")
+    df = pd.DataFrame(
+        [
+            {"Document": d["name"], "Chunks": d["chunks"], "Type": d["ext"].upper()}
+            for d in doc_details
+        ]
+    )
+    chart = (
+        alt.Chart(df)
+        .mark_bar(cornerRadiusEnd=6, color="#22D3EE")
+        .encode(
+            x=alt.X("Chunks:Q", title="Indexed Chunks"),
+            y=alt.Y("Document:N", sort="-x", title=None),
+            color=alt.Color(
+                "Type:N",
+                scale=alt.Scale(
+                    domain=["PDF", "MD", "TXT"],
+                    range=["#22D3EE", "#A78BFA", "#34D399"],
+                ),
+                legend=None,
+            ),
+            tooltip=["Document", "Type", "Chunks"],
+        )
+        .properties(height=max(140, len(df) * 44))
+        .configure(background="transparent")
+        .configure_axis(
+            labelColor="#94A3B8",
+            titleColor="#64748B",
+            gridColor="rgba(148,163,184,0.12)",
+            domainColor="rgba(148,163,184,0.20)",
+        )
+        .configure_view(strokeWidth=0)
+    )
+    st.altair_chart(chart, use_container_width=True)
 
 
 def main() -> None:
@@ -327,46 +877,120 @@ def main() -> None:
     configure_page()
     selected_model, user_api_key = handle_sidebar()
 
-    with st.expander(
-        "Documents",
-        expanded=st.session_state.index_stats is None,
-    ):
-        uploaded_files = st.file_uploader(
-            "Upload PDF, Markdown, or text files",
-            type=["pdf", "txt", "md"],
-            accept_multiple_files=True,
-        )
-        if st.button("Index Documents", type="primary", disabled=not uploaded_files):
-            index_uploaded_files(uploaded_files)
-
     stats = st.session_state.index_stats
+    st.html(ui_theme.render_header(indexed=bool(stats), file_count=len(stats["files"]) if stats else 0))
+
+    mode_cols = st.columns([1.4, 2.6])
+    with mode_cols[0]:
+        mode = st.segmented_control(
+            "Workspace Mode",
+            ["Quick Q&A", "Multi-Agent Studio"],
+            default=st.session_state.studio_mode,
+            label_visibility="collapsed",
+        )
+        if mode:
+            st.session_state.studio_mode = mode
+
     if stats:
-        file_list = ", ".join(stats["files"])
-        st.caption(
-            f"Indexed {len(stats['files'])} file(s) ({file_list}) · "
-            f"{stats['pages']} section(s) · {stats['chunks']} chunks"
+        st.html(
+            ui_theme.render_kpi_strip(
+                files=len(stats["files"]),
+                sections=stats["pages"],
+                chunks=stats["chunks"],
+                top_k=int(st.session_state.retriever_k),
+            )
+        )
+    else:
+        st.html(
+            ui_theme.render_onboarding_steps(
+                has_key=bool(user_api_key),
+                has_docs=bool(stats),
+                has_chat=len(st.session_state.messages) > 1,
+            )
         )
 
-    chat_model = None
-    if user_api_key:
-        os.environ["GOOGLE_API_KEY"] = user_api_key
-        chat_model = get_chat_model(selected_model, user_api_key)
+    tab_workspace, tab_kb = st.tabs(["Workspace", "Knowledge Base"])
 
-    display_chat_messages()
+    with tab_kb:
+        render_knowledge_base_tab()
 
-    if stats and len(st.session_state.messages) == 1 and chat_model is not None:
-        st.caption("Suggested questions")
-        cols = st.columns(len(STARTER_PROMPTS))
-        for col, starter in zip(cols, STARTER_PROMPTS):
-            if col.button(starter, use_container_width=True):
-                run_chat_turn(starter, chat_model)
+    with tab_workspace:
+        with st.expander("Documents · Upload & Index", expanded=(stats is None)):
+            uploaded_files = st.file_uploader(
+                "Upload PDF, Markdown, or text files",
+                type=["pdf", "txt", "md"],
+                accept_multiple_files=True,
+            )
+            if st.button("Index Documents", type="primary", disabled=not uploaded_files):
+                index_uploaded_files(uploaded_files)
 
-    if prompt := st.chat_input(
-        "Ask a question about your documents...",
-        disabled=(chat_model is None),
-    ):
-        if prompt.strip():
-            run_chat_turn(prompt.strip(), chat_model)
+        pipeline_slot = None
+        feed_slot = None
+        is_agent_mode = st.session_state.studio_mode == "Multi-Agent Studio"
+
+        if is_agent_mode:
+            pipeline_slot = st.empty()
+            pipeline_slot.html(ui_theme.render_pipeline(st.session_state.agent_pipeline_state, "READY"))
+            chat_col, side_col = st.columns([1.85, 1.15], gap="medium")
+        else:
+            chat_col, side_col = st.columns([2.2, 1.0], gap="medium")
+
+        with side_col:
+            if is_agent_mode:
+                st.caption("LIVE AGENT ACTIVITY FEED")
+                feed_slot = st.empty()
+                feed_slot.html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
+                st.divider()
+            render_citation_inspector()
+
+        with chat_col:
+            display_chat_messages(show_agent_meta=is_agent_mode)
+
+            if not stats:
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    st.html(
+                        ui_theme.render_metric_card("Vector Search", "FAISS + MMR", "Diverse relevance ranking")
+                    )
+                with c2:
+                    st.html(
+                        ui_theme.render_metric_card("Citations", "Grounded [Sx]", "Click chips to inspect excerpts")
+                    )
+                with c3:
+                    st.html(
+                        ui_theme.render_metric_card("Agent Studio", "5-Node Team", "Router → Verify → Synthesize")
+                    )
+
+            triggered_prompt = None
+            if stats and len(st.session_state.messages) == 1 and user_api_key:
+                st.caption("Smart starter prompts")
+                p_cols = st.columns(2)
+                for idx, starter in enumerate(STARTER_PROMPTS):
+                    if p_cols[idx % 2].button(starter, key=f"starter_{idx}", use_container_width=True):
+                        triggered_prompt = starter
+
+            if st.session_state.follow_ups and len(st.session_state.messages) > 1 and user_api_key:
+                st.caption("Follow-up questions")
+                f_cols = st.columns(len(st.session_state.follow_ups))
+                for f_idx, fup in enumerate(st.session_state.follow_ups):
+                    if f_cols[f_idx].button(fup, key=f"fup_{len(st.session_state.messages)}_{f_idx}", use_container_width=True):
+                        triggered_prompt = fup
+
+            composer_placeholder = (
+                "Run multi-agent analysis over your documents..."
+                if is_agent_mode
+                else "Ask your documents anything..."
+            )
+            user_prompt = st.chat_input(
+                composer_placeholder,
+                disabled=(not user_api_key or not stats),
+            )
+            final_prompt = triggered_prompt or (user_prompt.strip() if user_prompt and user_prompt.strip() else None)
+            if final_prompt and user_api_key and stats:
+                if is_agent_mode and pipeline_slot is not None and feed_slot is not None:
+                    run_multi_agent_turn(final_prompt, selected_model, user_api_key, pipeline_slot, feed_slot)
+                else:
+                    run_quick_qa_turn(final_prompt, selected_model, user_api_key)
 
 
 if __name__ == "__main__":
