@@ -1,45 +1,52 @@
-# DocMind
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/docmind-logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/docmind-logo-light.svg" />
+    <img alt="DocMind" src="assets/docmind-logo-light.svg" width="248" />
+  </picture>
+</p>
 
-An open, model-agnostic document workspace built with React, TypeScript, Tailwind CSS, and FastAPI. Chat directly or ground answers in PDF, Markdown, and text files with clickable `[1]` citations.
+<p align="center">
+  <a href="https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml"><img src="https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://parveenxkashyap.github.io/docs-mind-ai/"><img src="https://img.shields.io/badge/GitHub%20Pages-Live-5e6ad2" alt="GitHub Pages" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white" alt="React 18" />
+  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5" />
+  <img src="https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
+</p>
 
-[![Live App](https://img.shields.io/badge/Live%20App-GitHub%20Pages-5e6ad2?style=for-the-badge)](https://parveenxkashyap.github.io/docs-mind-ai/)
-[![CI](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml)
-![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+<p align="center">
+  <strong>An open, model-agnostic document workspace. Bring any model, verify every claim.</strong>
+</p>
 
-## Live App
+<p align="center">
+  <a href="https://parveenxkashyap.github.io/docs-mind-ai/">Live App</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-**[https://parveenxkashyap.github.io/docs-mind-ai/](https://parveenxkashyap.github.io/docs-mind-ai/)**
+<p align="center">
+  <img src="assets/docmind-desktop.png" alt="DocMind workspace showing Sources panel, chat canvas, and provider switcher" width="100%" />
+</p>
 
-Deployed to GitHub Pages via [`.github/workflows/pages.yml`](.github/workflows/pages.yml). In standalone static mode you can connect **Google Gemini**, **Groq**, **OpenRouter**, **OpenAI**, local **Ollama** (`http://localhost:11434`), or any **Custom OpenAI-compatible** endpoint (LM Studio, vLLM, DeepSeek, Together, Mistral, etc.). **Anthropic** requires the local FastAPI backend due to browser CORS.
+Chat directly with any model or upload PDF, Markdown, and text files to get answers grounded with clickable `[1]` citations. Clicking a citation opens the `Source Viewer` drawer with the exact highlighted passage and surrounding context.
 
-In standalone mode, uploaded `.txt`, `.md`, and basic `.pdf` files are chunked and retrieved directly in the browser. A sample corpus (`frontend/src/data/sample_workspace.json`) is also bundled for quick exploration.
+## Quickstart
 
-## Features
+Try it instantly at **[parveenxkashyap.github.io/docs-mind-ai](https://parveenxkashyap.github.io/docs-mind-ai/)**, or run it locally in three steps:
 
-- **Zero-source chat & grounded RAG** — start chatting immediately, or add PDF, Markdown, and text files to ground answers with clickable `[1]` citation pills.
-- **Contextual Source Viewer** — clicking any `[1]` citation or source filename opens the `Source Viewer` drawer with highlighted passages and surrounding chunks.
-- **Model-agnostic provider layer (`llm_providers.py`)** — stdlib-only abstraction supporting Google Gemini, Groq, OpenRouter, Ollama, OpenAI, Anthropic, and Custom OpenAI-compatible endpoints. API keys stay in session memory and are never written to `os.environ` or logs.
-- **Answer modes** — switch between `Fast Answer` (single-pass grounded response) and `Deep Analysis` (multi-step research and citation verification via `agents.py`, with a collapsible `Sources & Steps` disclosure).
-- **Single-port local server (`server.py`)** — FastAPI serves `/api/*` and the built `frontend/dist` at `/`.
-- **Responsive layout** — slide-over `Sources` drawer and bottom-sheet `Source Viewer` on narrow viewports.
-
-## Local Setup
-
-### 1. Install Python dependencies
+### 1. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+make install
 ```
 
 ### 2. Build the frontend
 
 ```bash
-cd frontend
-npm ci
-npm run build
-cd ..
+make build
 ```
 
 ### 3. Start the server
@@ -50,75 +57,68 @@ uvicorn server:app --port 8000
 
 Open **http://127.0.0.1:8000**.
 
-### Development mode
-
-Run the API and Vite dev server separately (Vite proxies `/api` to `:8000`):
-
-```bash
-uvicorn server:app --reload --port 8000
-cd frontend && npm run dev
-```
-
-## Tests & Build
+<details>
+<summary>Without <code>make</code></summary>
 
 ```bash
-python -m py_compile rag_utils.py agents.py llm_providers.py server.py
-python -m pytest -v tests
-cd frontend && npx tsc --noEmit && npm run build
+pip install -r requirements.txt
+cd frontend && npm ci && npm run build && cd ..
+uvicorn server:app --port 8000
 ```
 
-For the GitHub Pages build:
+For hot-reload development, run `uvicorn server:app --reload --port 8000` alongside `cd frontend && npm run dev`.
+</details>
 
-```bash
-cd frontend
-VITE_BASE=/docs-mind-ai/ npm run build
-```
+## Bring Any Model
 
-## API Endpoints (`server.py`)
+Switch providers and models at any time from the top-right menu. API keys live only in session memory—never written to `os.environ` or logs.
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Health check and provider catalog |
-| `GET` | `/api/providers` | Supported providers and models |
-| `POST` | `/api/providers/validate` | Per-session API key or endpoint check |
-| `GET` | `/api/sources` | List sources, active counts, and chunk counts |
-| `POST` | `/api/sources` / `/api/sources/upload` | Fault-isolated `.pdf` / `.md` / `.txt` ingestion |
-| `POST` | `/api/sources/sample` | Load `demo_data/sample_workspace.json` |
-| `PATCH` | `/api/sources/{doc_hash}` | Toggle document active scope |
-| `DELETE` | `/api/sources/{doc_hash}` | Remove document and chunks |
-| `GET` | `/api/sources/{doc_hash}/chunks` | Sequential chunks for the Source Viewer |
-| `POST` | `/api/chat` | Direct or grounded `fast` / `deep` Q&A returning `[1]` citations |
-| `POST` | `/api/export/markdown` | Export conversation as Markdown |
+<p align="center">
+  <img src="assets/docmind-provider-menu.png" alt="DocMind provider switcher showing Gemini, Groq, OpenRouter, Ollama, OpenAI, and Anthropic" width="90%" />
+</p>
+
+- **Browser (GitHub Pages):** Google Gemini, Groq, OpenRouter, OpenAI, local Ollama (`http://localhost:11434`), or any Custom OpenAI-compatible endpoint (LM Studio, vLLM, DeepSeek, Together, Mistral).
+- **Local FastAPI server:** All of the above, plus **Anthropic** (which requires the local backend due to browser CORS).
+
+## Two Answer Modes
+
+- **Fast Answer** — single-pass grounded response with inline `[1]` citation pills.
+- **Deep Analysis** — multi-step research and claim verification via `agents.py`, with a collapsible `Sources & Steps` disclosure.
 
 ## Architecture
 
 ```text
 DocMind_AI/
-├── llm_providers.py             # Stdlib-only multi-LLM provider layer (7 providers)
-├── server.py                    # FastAPI backend + static frontend/dist host
-├── rag_utils.py                 # Pure stdlib RAG chunking, scoring & sample loader
-├── agents.py                    # Pure stdlib multi-step research & verification engine
-├── demo_data/
-│   └── sample_workspace.json    # Optional sample corpus & replays
-├── frontend/
-│   ├── src/api/                 # FastAPI client + standalone GitHub Pages fallback
-│   ├── src/components/          # TopBar, ProviderMenu, ApiKeyModal, AddSourcesModal,
-│   │                            # SourcesPanel, Workspace, Composer, SourceViewerDrawer
-│   ├── src/data/                # Bundled sample_workspace.json for static mode
-│   ├── src/styles/tokens.css    # Theme CSS custom properties
-│   └── src/types/docmind.ts
-├── tests/
-│   ├── test_llm_providers.py    # Offline stdlib tests for all providers
-│   ├── test_server.py           # FastAPI endpoint integration tests
-│   ├── test_rag_utils.py
-│   ├── test_agents.py
-│   └── test_overhaul.py
-├── .github/workflows/
-│   ├── ci.yml                   # Python syntax check, pytest, and frontend build
-│   └── pages.yml                # GitHub Pages deployment (VITE_BASE=/docs-mind-ai/)
-└── README.md
+├── server.py              # FastAPI API + static frontend/dist host
+├── llm_providers.py       # Stdlib-only multi-provider layer (7 providers)
+├── rag_utils.py           # Stdlib-only chunking, scoring & safe highlighting
+├── agents.py              # Multi-step research & verification engine
+├── frontend/              # React + TypeScript + Tailwind CSS UI
+├── assets/                # Dark/light SVG logos and live screenshots
+├── docs/architecture.md   # Runtime modes, module roles & API reference
+├── tests/                 # Offline unit & FastAPI integration tests
+├── .github/workflows/     # CI and GitHub Pages deployment
+├── Makefile               # Unified install / dev / build / test commands
+├── pyproject.toml         # Project metadata & pytest configuration
+├── SECURITY.md            # Reporting & session-only key model
+└── CONTRIBUTING.md        # Setup, checks & conventions
 ```
+
+See [docs/architecture.md](docs/architecture.md) for the full API endpoint table and runtime modes.
+
+## Development & Checks
+
+```bash
+make test          # py_compile + pytest -v tests
+make build         # tsc --noEmit + Vite build (/)
+make build-pages   # tsc --noEmit + Vite build (/docs-mind-ai/)
+```
+
+## Contributing & Security
+
+- Found a bug or want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md).
+- Found a vulnerability? Report it privately via [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT License.
+[MIT](LICENSE)

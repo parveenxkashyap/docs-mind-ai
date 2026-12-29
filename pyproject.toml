@@ -1,0 +1,12 @@
+[project]
+name = "docmind-ai"
+version = "1.0.0"
+description = "An open, model-agnostic document workspace. Bring any model, verify every claim."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q"
