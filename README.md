@@ -1,117 +1,113 @@
-# DocMind AI Studio
+# DocMind
 
-**Grounded RAG & 5-Agent Verification Workbench** for PDF, Markdown, and text documents — powered by Google Gemini (free tier), FAISS with MMR retrieval, and an animated 5-agent orchestration DAG.
+**Grounded Multi-LLM Document Workspace** — upload PDF, Markdown, or text files and get calm, verifiable answers with clickable inline `[1]` citations, built with React, TypeScript, Tailwind CSS, and FastAPI.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-docs--mind--ai.streamlit.app-06B6D4?style=for-the-badge&logo=streamlit&logoColor=white)](https://docs-mind-ai.streamlit.app/)
+[![Live on GitHub Pages](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-5e6ad2?style=for-the-badge)](https://parveenxkashyap.github.io/docs-mind-ai/)
 [![CI](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/parveenxkashyap/docs-mind-ai/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.49.1-FF4B4B?logo=streamlit&logoColor=white)
-![LangChain](https://img.shields.io/badge/LangChain-0.3.27-1C3C3C)
-![License](https://img.shields.io/badge/License-MIT-34D399)
 
 ---
 
-## Live Demo (Zero API Key Required)
+## Live Demo (100% Free, Zero API Key Required)
 
-Explore the full workbench immediately in your browser — no signup or API key needed:
+**→ [https://parveenxkashyap.github.io/docs-mind-ai/](https://parveenxkashyap.github.io/docs-mind-ai/)**
 
-**→ [Launch DocMind AI Live Demo](https://docs-mind-ai.streamlit.app/)**
+Deployed automatically to **GitHub Pages** via [`.github/workflows/pages.yml`](.github/workflows/pages.yml). Click **Load sample workspace** to try the **FastAPI & RAG Architecture Pack** immediately with clickable `[1]` citations and the contextual **Source Viewer** drawer — no API key required.
 
-Click **Launch Demo Workspace** to explore the pre-indexed **FastAPI & RAG Architecture Pack**, interactive `[S1]`–`[S7]` citations with query-term highlighting, Knowledge Base analytics & Chunk Explorer, and a live replay of the 5-agent `Analyst ↔ Verifier` revision loop.
-
----
-
-## 5-Agent Orchestration DAG
-
-In **Multi-Agent Studio** mode (default), every question flows through a deterministic, inspectable 5-agent pipeline rendered as an interactive animated SVG graph:
-
-```text
-  ┌──────────┐    ┌───────────┐    ┌──────────┐    ┌──────────┐    ┌─────────────┐
-  │  ROUTER  │───▶│ RETRIEVER │───▶│ ANALYST  │───▶│ VERIFIER │───▶│ SYNTHESIZER │
-  │  Intent  │    │ FAISS+MMR │    │  Drafts  │    │  Audits  │    │   Polishes  │
-  │  & Plan  │    │  Evidence │    │  [Sx]    │    │  Claims  │    │   Brief     │
-  └──────────┘    └───────────┘    └────▲─────┘    └────┬─────┘    └─────────────┘
-                                        │               │
-                                        └─── REVISE ────┘
-                                          (max 1 retry)
-```
-
-- **Router** — classifies query intent and decomposes complex prompts into targeted sub-queries.
-- **Retriever** — runs multi-query **FAISS + MMR** search with configurable `Top-K`, diversity `lambda`, relevance threshold, and per-document filtering.
-- **Analyst** — drafts structured answers grounded strictly in retrieved excerpts with inline `[Sx]` citations.
-- **Verifier** — deterministically audits citation coverage and grounding score; triggers a revision pass back to **Analyst** (`REVISE → PASS`) when claims lack valid evidence.
-- **Synthesizer** — polishes the final answer, extracts grounded follow-up questions, and produces an exportable **Research Brief (.md)**.
+When hosted statically on GitHub Pages, DocMind automatically uses its client-side standalone fallback:
+- Bundled sample workspace (`frontend/src/data/sample_workspace.json`)
+- Browser-side file upload (`.txt`, `.md`, basic `.pdf`), chunking, and TF-IDF retrieval
+- Direct browser `fetch` for **Google Gemini**, **Groq**, **OpenRouter**, **OpenAI**, and local **Ollama** (`http://localhost:11434`)
+- Clear inline guidance for **Anthropic** (which requires the local FastAPI backend due to browser CORS)
 
 ---
 
-## Key Features
+## Features
 
-- **Zero-Key Demo Workspace (`demo_data/sample_workspace.json`)** — instant exploration with pre-chunked technical documentation and two interactive orchestration replays (`REVISE → PASS` and clean `PASS`).
-- **Grounded `[Sx]` Citations & Live Inspector** — click any citation chip beneath an answer to inspect the exact source passage with `<mark>`-highlighted query terms and relevance score.
-- **Upgraded RAG Core (`rag_utils.py`)** — heading-aware Markdown splitting, PDF repeated header/footer stripping, encoding fallbacks (`utf-8` / `utf-8-sig` / `latin-1`), deterministic `ChunkRecord` metadata, and SHA-256 deduplication.
-- **Split-Pane Studio UI** — Obsidian dark theme, compact popover document uploader, mode switcher (`Multi-Agent Studio` / `Quick Q&A`), bottom-pinned chat composer, and tabbed **Evidence** / **Trace & Handoffs** inspector.
-- **Knowledge Base & Chunk Explorer** — bento document cards, corpus health metrics, dark-theme Altair charts (**Chunks per Document** + **Token Distribution**), and a searchable, filterable **Chunk Explorer**.
-- **Fault-Isolated & Session-Safe** — explicit `google_api_key` plumbing with zero `os.environ` secret mutation across concurrent sessions, sanitized error messages, and per-file indexing isolation.
-- **One-Click Exports** — download **Chat Transcript (`.md`)**, **Session Data (`.json`)**, or **Research Brief (`.md`)** with verification scorecard, trace, handoffs, and evidence appendix.
-
----
-
-## Free-Tier Stack
-
-| Layer | Technology |
-| :--- | :--- |
-| **LLM (BYOK Free Tier)** | Google Gemini (`gemini-3-flash-preview` default, `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`) |
-| **Embeddings** | `models/gemini-embedding-001` |
-| **Vector Store** | FAISS (`faiss-cpu`) with Maximal Marginal Relevance (MMR) |
-| **Orchestration & RAG** | Pure stdlib 5-agent engine (`agents.py`) + LangChain `0.3.27` |
-| **UI & Visualization** | Streamlit `1.49.1`, Altair, interactive animated SVG DAG |
+- **2-Panel Restraint + Contextual Source Viewer** — default view shows only `Sources` (260px) and the spacious `Workspace` (`flex-1`). Clicking any `[1]` citation pill or source filename slides open the 380px `Source Viewer` drawer with highlighted passages and surrounding context.
+- **Multi-LLM Provider Layer (`llm_providers.py`)** — unified stdlib-only abstraction for:
+  - **Google Gemini** (free tier)
+  - **Groq** (free tier, OpenAI-compatible)
+  - **OpenRouter** (free models, OpenAI-compatible)
+  - **Ollama** (100% free local inference at `http://localhost:11434`)
+  - **OpenAI** & **Anthropic**
+  - Keys stay strictly in session memory — never written to `os.environ` or logs.
+- **Outcome-Based Answer Modes** — switch between **`Fast Answer`** (direct single-pass grounded answer) and **`Deep Analysis`** (5-agent research & citation verification via `agents.py` with a collapsed-by-default `Sources & Steps` disclosure).
+- **Single-Port Local Server (`server.py`)** — FastAPI serves `/api/*` and the built `frontend/dist` at `/`.
+- **Responsive Mobile Support** — slide-over `Sources` drawer and bottom-sheet `Source Viewer` verified at `390×844`.
 
 ---
 
-## Local Setup
+## Local Setup (FastAPI + React)
 
-### 1. Clone & Install
+### 1. Install Python dependencies
 
 ```bash
-git clone https://github.com/parveenxkashyap/docs-mind-ai.git
-cd docs-mind-ai
 pip install -r requirements.txt
 ```
 
-### 2. Configure API Key (Optional for Demo Mode)
-
-Copy `.env.example` to `.env`, or paste your free-tier Google Gemini API key directly in the sidebar for live BYOK indexing and chat:
-
-```env
-GOOGLE_API_KEY=your_google_gemini_api_key_here
-```
-
-### 3. Run the App
+### 2. Build the React frontend
 
 ```bash
-streamlit run app.py
+cd frontend
+npm ci
+npm run build
+cd ..
 ```
 
-### 4. Verify (Syntax + Tests)
+### 3. Run on a single port
 
 ```bash
-python -m py_compile app.py rag_utils.py agents.py ui_theme.py
-python -m pytest -v tests
+uvicorn server:app --port 8000
+```
+
+Open **http://127.0.0.1:8000**.
+
+### Development mode (hot reload)
+
+Run FastAPI on `:8000` and Vite on `:5173` (proxied automatically to `/api`):
+
+```bash
+uvicorn server:app --reload --port 8000
+cd frontend && npm run dev
 ```
 
 ---
 
-## Default Retrieval Parameters
+## Tests & Verification
 
-Tune live from the **Retrieval Settings** drawer in the sidebar:
-
-```python
-CHUNK_SIZE = 900
-CHUNK_OVERLAP = 150
-RETRIEVER_K = 5
-MIN_SCORE = 0.30
-MMR_LAMBDA = 0.65
+```bash
+python -m py_compile app.py rag_utils.py agents.py ui_theme.py llm_providers.py server.py
+python -m pytest -v tests
+cd frontend && npm run build
 ```
+
+For GitHub Pages static build:
+
+```bash
+cd frontend
+VITE_BASE=/docs-mind-ai/ npm run build
+```
+
+---
+
+## API Endpoints (`server.py`)
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Health check and provider catalog |
+| `GET` | `/api/providers` | Supported providers and models |
+| `POST` | `/api/providers/validate` | Per-session API key or Ollama URL check |
+| `GET` | `/api/sources` | List sources, active counts, and chunk counts |
+| `POST` | `/api/sources` / `/api/sources/upload` | Fault-isolated `.pdf` / `.md` / `.txt` ingestion |
+| `POST` | `/api/sources/sample` | Load `demo_data/sample_workspace.json` |
+| `PATCH` | `/api/sources/{doc_hash}` | Toggle document active scope |
+| `DELETE` | `/api/sources/{doc_hash}` | Remove document and chunks |
+| `GET` | `/api/sources/{doc_hash}/chunks` | Sequential chunks for the Source Viewer |
+| `POST` | `/api/chat` | Grounded `fast` or `deep` Q&A returning `[1]` citations |
+| `POST` | `/api/export/markdown` | Export conversation as Markdown |
 
 ---
 
@@ -119,29 +115,29 @@ MMR_LAMBDA = 0.65
 
 ```text
 DocMind_AI/
-├── .streamlit/config.toml         # Obsidian Studio dark base theme
-├── .github/workflows/ci.yml       # py_compile + stdlib pytest CI
+├── llm_providers.py             # Stdlib-only multi-LLM provider abstraction (6 providers)
+├── server.py                    # FastAPI backend + static frontend/dist host
+├── rag_utils.py                 # Pure stdlib RAG chunking, scoring & demo loader
+├── agents.py                    # Pure stdlib 5-agent verification engine
 ├── demo_data/
-│   └── sample_workspace.json      # Zero-key sample corpus & agent replays
-├── app.py                         # Split-pane Streamlit Studio UI & session controller
-├── agents.py                      # Pure stdlib 5-agent orchestration engine & brief exporter
-├── rag_utils.py                   # Pure stdlib RAG primitives, highlighting, explorer & demo loader
-├── ui_theme.py                    # Obsidian CSS tokens, data-URI SVG logos & interactive SVG DAG
+│   └── sample_workspace.json    # Zero-key sample corpus & replays
+├── frontend/
+│   ├── src/api/                 # FastAPI client + standalone GitHub Pages fallback
+│   ├── src/components/          # TopBar, ProviderMenu, ApiKeyModal, SourcesPanel, Workspace, SourceViewerDrawer
+│   ├── src/styles/tokens.css    # Obsidian design tokens
+│   └── src/types/docmind.ts
 ├── tests/
-│   ├── test_rag_utils.py          # RAG primitive unit tests
-│   ├── test_agents.py             # Mocked multi-agent orchestration unit tests
-│   └── test_overhaul.py           # Demo bundle, highlighter, chunk explorer & UI theme tests
-├── requirements.txt
-├── .env.example
+│   ├── test_llm_providers.py    # Offline stdlib tests for all 6 providers
+│   ├── test_server.py           # FastAPI endpoint integration tests
+│   ├── test_rag_utils.py
+│   ├── test_agents.py
+│   └── test_overhaul.py
+├── .github/workflows/
+│   ├── ci.yml                   # Python tests + frontend build
+│   └── pages.yml                # Free GitHub Pages deployment (VITE_BASE=/docs-mind-ai/)
+├── app.py                       # Legacy Streamlit UI (retained for reference)
 └── README.md
 ```
-
----
-
-## Limitations
-
-- Supports text-based `.pdf`, `.md`, and `.txt` files only (no OCR for scanned image PDFs).
-- Live BYOK queries are subject to Google Gemini API rate limits and free-tier quotas.
 
 ## License
 

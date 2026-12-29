@@ -46,6 +46,8 @@ logs/
 # Raw / processed datasets
 # ==================================================
 data/
+!frontend/src/data/
+!frontend/src/data/**
 dataset/
 datasets/
 *.csv
@@ -89,5 +91,7 @@ credentials.json
 # ==================================================
 build/
 dist/
+frontend/dist/
+node_modules/
 *.egg-info/
 .cache/
