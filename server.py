@@ -743,17 +743,18 @@ def chat(
                     use_mmr=True,
                 ),
             )
+            chunk_meta = {ch["chunk_id"]: ch for ch in active_chunks}
             mapped_ev = _make_evidence_list(
                 [
                     (
                         {
                             "chunk_id": e.chunk_id,
                             "doc_name": e.doc_name,
-                            "doc_hash": "",
+                            "doc_hash": chunk_meta.get(e.chunk_id, {}).get("doc_hash", ""),
                             "page": e.page,
                             "section": e.section,
                             "text": e.text,
-                            "chunk_index": 0,
+                            "chunk_index": chunk_meta.get(e.chunk_id, {}).get("chunk_index", 0),
                         },
                         e.score,
                     )
@@ -860,8 +861,9 @@ def serve_spa(full_path: str) -> FileResponse:
             status_code=404,
             detail="Frontend build not found. Run 'npm run build' in frontend/.",
         )
+    dist_root = FRONTEND_DIST.resolve()
     candidate = (FRONTEND_DIST / full_path).resolve()
-    if full_path and candidate.is_file() and str(candidate).startswith(str(FRONTEND_DIST.resolve())):
+    if full_path and candidate.is_file() and candidate.is_relative_to(dist_root):
         return FileResponse(candidate)
     index_file = FRONTEND_DIST / "index.html"
     if index_file.exists():

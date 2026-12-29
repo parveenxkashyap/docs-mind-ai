@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, FileText, Search, X } from 'lucide-react';
 import type { SourceViewerState } from '../types/docmind';
 
@@ -13,16 +13,7 @@ const STOPWORDS = new Set([
   'when', 'why', 'are', 'was', 'were', 'into', 'during', 'between', 'your',
 ]);
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function highlightTerms(text: string, query: string): string {
-  const safe = escapeHtml(text);
+function renderHighlighted(text: string, query: string): ReactNode {
   const terms = Array.from(
     new Set(
       (query || '')
@@ -31,10 +22,19 @@ function highlightTerms(text: string, query: string): string {
         ?.filter((t) => !STOPWORDS.has(t)) ?? []
     )
   ).slice(0, 8);
-  if (terms.length === 0) return safe;
+  if (terms.length === 0) return text;
   const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const re = new RegExp(`\\b(${escaped.join('|')})\\b`, 'gi');
-  return safe.replace(re, '<mark class="docmind-mark">$1</mark>');
+  const re = new RegExp(`(\\b(?:${escaped.join('|')})\\b)`, 'gi');
+  const termSet = new Set(terms.map((t) => t.toLowerCase()));
+  return text.split(re).map((part, idx) =>
+    termSet.has(part.toLowerCase()) ? (
+      <mark key={idx} className="docmind-mark">
+        {part}
+      </mark>
+    ) : (
+      <Fragment key={idx}>{part}</Fragment>
+    )
+  );
 }
 
 export function SourceViewerDrawer({
@@ -168,12 +168,9 @@ export function SourceViewerDrawer({
             )}
 
             <div className="border-l-2 border-[#5e6ad2] pl-3 py-2 bg-[rgba(94,106,210,0.06)] rounded-r-[4px]">
-              <p
-                className="text-[13.5px] leading-[22px] text-[#f7f8f8]"
-                dangerouslySetInnerHTML={{
-                  __html: highlightTerms(activeItem.text, activeItem.matched_query),
-                }}
-              />
+              <p className="text-[13.5px] leading-[22px] text-[#f7f8f8]">
+                {renderHighlighted(activeItem.text, activeItem.matched_query)}
+              </p>
             </div>
 
             {activeItem.next_context && (
@@ -241,14 +238,11 @@ export function SourceViewerDrawer({
                       #{chunk.chunk_index + 1}
                     </span>
                   </div>
-                  <p
-                    className="text-[13px] leading-[21px] text-[#f7f8f8]"
-                    dangerouslySetInnerHTML={{
-                      __html: findQuery.trim()
-                        ? highlightTerms(chunk.text, findQuery)
-                        : escapeHtml(chunk.text),
-                    }}
-                  />
+                  <p className="text-[13px] leading-[21px] text-[#f7f8f8]">
+                    {findQuery.trim()
+                      ? renderHighlighted(chunk.text, findQuery)
+                      : chunk.text}
+                  </p>
                 </div>
               ))
             )}

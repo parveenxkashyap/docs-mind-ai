@@ -93,5 +93,6 @@ build/
 dist/
 frontend/dist/
 node_modules/
+*.tsbuildinfo
 *.egg-info/
 .cache/
