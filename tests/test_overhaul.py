@@ -84,3 +84,28 @@ def test_render_empty_state_escapes_content():
     assert "No &lt;items&gt;" in card
     assert "Add &amp; upload files" in card
     assert "TEST" in card
+
+
+def test_agent_dag_html_escapes_closing_script_tag_in_nodes_json():
+    state = ui_theme.default_pipeline_state()
+    state["router"] = {"status": "warn", "meta": "</script><script>alert(1)</script>"}
+    dag_html = ui_theme.render_agent_dag_html(state, overall_status="WARN")
+    # Extract the inline JS assignment line and confirm no literal </script> breakout exists
+    js_line = next(ln for ln in dag_html.splitlines() if ln.strip().startswith("const nodes = "))
+    assert "</script>" not in js_line
+    assert "<\\/script>" in js_line
+
+
+def test_highlight_query_terms_does_not_match_html_entities():
+    text = 'A & B "hello" <tag> values'
+    highlighted = rag_utils.highlight_query_terms(text, "amp quot lt gt")
+    assert highlighted == 'A &amp; B &quot;hello&quot; &lt;tag&gt; values'
+    assert "<mark" not in highlighted
+
+
+def test_app_cmd_meta_escapes_selected_model():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parent.parent / "app.py").read_text(encoding="utf-8")
+    assert "import html" in source
+    assert "html.escape(str(selected_model))" in source

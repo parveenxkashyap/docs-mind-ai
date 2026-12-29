@@ -761,15 +761,18 @@ _STOP_WORDS = {
 
 
 def highlight_query_terms(text: str, query: str | None = None, max_terms: int = 8) -> str:
-    """Escape text for HTML and wrap matched query tokens in <mark class="dm-hl"> tags."""
+    """Escape text for HTML and wrap matched query tokens in <mark class="dm-hl"> tags.
+
+    Matches against the raw text before escaping so HTML entities (&amp;, &quot;,
+    &lt;, &gt;) are never matched or corrupted.
+    """
     raw_text = str(text or "")
-    escaped = html.escape(raw_text)
     if not query:
-        return escaped
+        return html.escape(raw_text)
 
     seen: set[str] = set()
     terms: list[str] = []
-    for token in re.findall(r"[A-Za-z0-9_]{3,}", query.lower()):
+    for token in re.findall(r"[A-Za-z0-9_]{2,}", query.lower()):
         if token in _STOP_WORDS or token in seen:
             continue
         seen.add(token)
@@ -778,15 +781,22 @@ def highlight_query_terms(text: str, query: str | None = None, max_terms: int = 
             break
 
     if not terms:
-        return escaped
+        return html.escape(raw_text)
 
     # Sort longest first so substrings don't shadow fuller matches
     terms.sort(key=len, reverse=True)
     pattern = re.compile(
-        r"(" + "|".join(re.escape(html.escape(t)) for t in terms) + r")",
+        r"(" + "|".join(re.escape(t) for t in terms) + r")",
         re.IGNORECASE,
     )
-    return pattern.sub(r'<mark class="dm-hl">\1</mark>', escaped)
+    parts: list[str] = []
+    last_end = 0
+    for match in pattern.finditer(raw_text):
+        parts.append(html.escape(raw_text[last_end : match.start()]))
+        parts.append(f'<mark class="dm-hl">{html.escape(match.group(0))}</mark>')
+        last_end = match.end()
+    parts.append(html.escape(raw_text[last_end:]))
+    return "".join(parts)
 
 
 def chunk_preview_rows(

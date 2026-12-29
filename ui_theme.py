@@ -969,7 +969,7 @@ def render_agent_dag_html(
             '</g>'
         )
 
-    nodes_json = json.dumps(nodes_payload)
+    nodes_json = json.dumps(nodes_payload).replace("</", "<\\/")
 
     return f"""<!DOCTYPE html>
 <html lang="en">

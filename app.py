@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime
+import html
 import os
 from pathlib import Path
 import sys
@@ -1285,7 +1286,7 @@ def main() -> None:
                 launch_demo_workspace("revise_loop", animate=True)
                 st.rerun()
     with cmd_meta:
-        model_badge = f"DEMO REPLAY" if demo_mode else f"BYOK · {selected_model}"
+        model_badge = "DEMO REPLAY" if demo_mode else f"BYOK · {html.escape(str(selected_model))}"
         st.html(
             f'<div style="text-align:right;font-family:var(--dm-font-mono);font-size:0.68rem;'
             f'color:var(--dm-text-muted);padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
