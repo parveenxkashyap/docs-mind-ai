@@ -1,4 +1,4 @@
-"""Obsidian Studio CSS design tokens, data-URI SVG marks, and interactive DAG HTML builders.
+"""Linear / NotebookLM / Perplexity inspired design system for DocMind.
 
 Contains zero top-level Streamlit calls so syntax checks and unit tests can import
 this module cleanly without Streamlit installed.
@@ -11,11 +11,11 @@ from typing import Any, Sequence
 
 
 AGENT_META: list[tuple[str, str, str, str]] = [
-    ("router", "ROUTER", "#22D3EE", "Plans intent & sub-queries"),
-    ("retriever", "RETRIEVER", "#38BDF8", "FAISS + MMR evidence search"),
-    ("analyst", "ANALYST", "#818CF8", "Drafts cited synthesis"),
-    ("verifier", "VERIFIER", "#34D399", "Audits claims & [Sx] tags"),
-    ("synthesizer", "SYNTHESIZER", "#A78BFA", "Polishes brief & follow-ups"),
+    ("router", "ROUTER", "#5e6ad2", "Plans intent & sub-queries"),
+    ("retriever", "RETRIEVER", "#8a8f98", "FAISS + MMR evidence search"),
+    ("analyst", "ANALYST", "#8a8f98", "Drafts cited synthesis"),
+    ("verifier", "VERIFIER", "#8a8f98", "Audits claims & [Sx] tags"),
+    ("synthesizer", "SYNTHESIZER", "#8a8f98", "Polishes brief & follow-ups"),
 ]
 
 # Map agents.py internal names to pipeline UI node IDs
@@ -30,27 +30,20 @@ AGENT_ROLE_TO_NODE: dict[str, str] = {
 LIVE_DEMO_URL = "https://docs-mind-ai.streamlit.app/"
 GITHUB_REPO_URL = "https://github.com/parveenxkashyap/docs-mind-ai"
 
+# Crisp monochrome geometric marks (no gradients, no glow)
 _LOGO_SVG_SIDEBAR = (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28" fill="none">'
-    '<defs><linearGradient id="sbGrad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">'
-    '<stop stop-color="#22D3EE"/><stop offset="1" stop-color="#818CF8"/>'
-    '</linearGradient></defs>'
-    '<rect x="1" y="1" width="26" height="26" rx="8" fill="#0F172A" stroke="url(#sbGrad)" stroke-width="1.5"/>'
-    '<path d="M14 5L22 9.5V18.5L14 23L6 18.5V9.5L14 5Z" stroke="url(#sbGrad)" stroke-width="1.7" stroke-linejoin="round"/>'
-    '<circle cx="14" cy="14" r="3.2" fill="#22D3EE"/>'
-    '<path d="M14 5V10.5M22 9.5L16.8 12.4M6 9.5L11.2 12.4M14 23V17.5" stroke="#22D3EE" stroke-width="1.1" opacity="0.65"/>'
+    '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none">'
+    '<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#161718" stroke="rgba(255,255,255,0.14)" stroke-width="1.2"/>'
+    '<path d="M7.5 7.5H12.5C15 7.5 16.5 9.2 16.5 12C16.5 14.8 15 16.5 12.5 16.5H7.5V7.5Z" stroke="#f7f8f8" stroke-width="1.6" stroke-linejoin="round"/>'
+    '<circle cx="11.5" cy="12" r="1.4" fill="#5e6ad2"/>'
     '</svg>'
 )
 
 _LOGO_SVG_HEADER = (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">'
-    '<defs><linearGradient id="hdGrad" x1="3" y1="2" x2="29" y2="30" gradientUnits="userSpaceOnUse">'
-    '<stop stop-color="#22D3EE"/><stop offset="0.55" stop-color="#818CF8"/><stop offset="1" stop-color="#A78BFA"/>'
-    '</linearGradient></defs>'
-    '<path d="M16 3L27.2 9.5V22.5L16 29L4.8 22.5V9.5L16 3Z" stroke="url(#hdGrad)" stroke-width="2" stroke-linejoin="round"/>'
-    '<path d="M16 3V12.2M27.2 9.5L19.4 14M4.8 9.5L12.6 14M16 29V19.8" stroke="url(#hdGrad)" stroke-width="1.4" opacity="0.8"/>'
-    '<circle cx="16" cy="16" r="4" fill="#22D3EE"/>'
-    '<circle cx="16" cy="16" r="7" stroke="#A78BFA" stroke-width="1" opacity="0.45" stroke-dasharray="2 2"/>'
+    '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none">'
+    '<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#161718" stroke="rgba(255,255,255,0.14)" stroke-width="1.2"/>'
+    '<path d="M7.5 7.5H12.5C15 7.5 16.5 9.2 16.5 12C16.5 14.8 15 16.5 12.5 16.5H7.5V7.5Z" stroke="#f7f8f8" stroke-width="1.6" stroke-linejoin="round"/>'
+    '<circle cx="11.5" cy="12" r="1.4" fill="#5e6ad2"/>'
     '</svg>'
 )
 
@@ -66,333 +59,307 @@ HEADER_LOGO_URI = _svg_data_uri(_LOGO_SVG_HEADER)
 
 STUDIO_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  --dm-bg-canvas: #080A0F;
-  --dm-bg-sidebar: #0C0F16;
-  --dm-bg-surface: #10141D;
-  --dm-bg-elevated: #151B27;
-  --dm-bg-glass: rgba(16, 20, 29, 0.78);
-  --dm-bg-hover: rgba(34, 211, 238, 0.08);
+  --dm-canvas: #08090a;
+  --dm-surface-1: #0f1011;
+  --dm-surface-2: #161718;
+  --dm-surface-3: #1b1c1d;
 
-  --dm-border-subtle: rgba(148, 163, 184, 0.14);
-  --dm-border-default: rgba(148, 163, 184, 0.22);
-  --dm-border-strong: rgba(148, 163, 184, 0.34);
-  --dm-border-accent: rgba(34, 211, 238, 0.48);
+  --dm-border: rgba(255, 255, 255, 0.07);
+  --dm-border-hover: rgba(255, 255, 255, 0.13);
+  --dm-border-focus: #5e6ad2;
 
-  --dm-text-primary: #F8FAFC;
-  --dm-text-secondary: #B4C0D2;
-  --dm-text-muted: #8899AE;
-  --dm-text-inverse: #080A0F;
+  --dm-text-primary: #f7f8f8;
+  --dm-text-secondary: #8a8f98;
+  --dm-text-muted: #62666d;
 
-  --dm-cyan: #22D3EE;
-  --dm-sky: #38BDF8;
-  --dm-indigo: #818CF8;
-  --dm-violet: #A78BFA;
-  --dm-emerald: #34D399;
-  --dm-amber: #FBBF24;
-  --dm-rose: #FB7185;
+  --dm-accent: #5e6ad2;
+  --dm-accent-hover: #6c77dc;
+  --dm-accent-subtle: rgba(94, 106, 210, 0.14);
+  --dm-accent-border: rgba(94, 106, 210, 0.35);
 
-  --dm-grad-brand: linear-gradient(135deg, #22D3EE 0%, #818CF8 55%, #A78BFA 100%);
-  --dm-grad-cta: linear-gradient(135deg, #06B6D4 0%, #4F46E5 100%);
-  --dm-grad-surface: linear-gradient(180deg, rgba(255,255,255,0.035) 0%, rgba(255,255,255,0) 100%);
-  --dm-grad-ambient:
-    radial-gradient(720px circle at 10% 0%, rgba(34, 211, 238, 0.10), transparent 46%),
-    radial-gradient(600px circle at 92% 4%, rgba(129, 140, 248, 0.11), transparent 48%);
+  --dm-status-ok: #4cb782;
+  --dm-status-warn: #d49b4b;
+  --dm-status-err: #d96b6b;
 
-  --dm-shadow-card: 0 6px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --dm-glow-cyan: 0 0 20px rgba(34, 211, 238, 0.24);
-  --dm-glow-emerald: 0 0 16px rgba(52, 211, 153, 0.24);
+  --dm-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --dm-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  --dm-font-display: 'Space Grotesk', sans-serif;
-  --dm-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --dm-font-mono: 'JetBrains Mono', ui-monospace, monospace;
-
-  --dm-radius-sm: 6px;
-  --dm-radius-md: 10px;
-  --dm-radius-lg: 14px;
-  --dm-radius-pill: 999px;
-
-  --dm-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --dm-dur-fast: 150ms;
+  --dm-radius-sm: 4px;
+  --dm-radius: 6px;
+  --dm-radius-lg: 8px;
 }
 
+/* Base Canvas */
 .stApp {
-  background-color: var(--dm-bg-canvas);
-  background-image:
-    var(--dm-grad-ambient),
-    radial-gradient(rgba(148, 163, 184, 0.055) 1px, transparent 1px);
-  background-size: 100% 100%, 26px 26px;
+  background-color: var(--dm-canvas) !important;
+  background-image: none !important;
   color: var(--dm-text-primary);
   font-family: var(--dm-font-sans);
 }
 
 .block-container {
-  max-width: 1420px !important;
-  padding: 0.9rem 1.75rem 6rem 1.75rem !important;
+  max-width: 1400px !important;
+  padding: 0.5rem 1.5rem 5.5rem 1.5rem !important;
 }
 
-section[data-testid="stSidebar"] {
-  background-color: var(--dm-bg-sidebar) !important;
-  border-right: 1px solid var(--dm-border-subtle);
-}
-
+/* Hide Streamlit chrome without breaking layout */
 #MainMenu, footer { visibility: hidden; }
 header[data-testid="stHeader"] {
   background: transparent !important;
-  height: 2.2rem;
+  height: 1.5rem !important;
+  min-height: 1.5rem !important;
 }
 
-/* Bottom-pinned composer container */
+/* Sidebar — Surface 1 (NotebookLM Sources Panel feel) */
+section[data-testid="stSidebar"] {
+  background-color: var(--dm-surface-1) !important;
+  border-right: 1px solid var(--dm-border) !important;
+}
+section[data-testid="stSidebar"] > div:first-child {
+  padding-top: 1rem !important;
+}
+
+/* Bottom-pinned chat composer */
 div[data-testid="stBottom"] {
-  background: linear-gradient(180deg, rgba(8, 10, 15, 0) 0%, rgba(8, 10, 15, 0.92) 28%, #080A0F 100%) !important;
-  border-top: 1px solid rgba(148, 163, 184, 0.10);
-  padding-top: 0.65rem;
+  background: var(--dm-canvas) !important;
+  border-top: 1px solid var(--dm-border) !important;
+  padding: 0.65rem 0 0.75rem 0 !important;
 }
 div[data-testid="stBottom"] > div {
   background: transparent !important;
-  max-width: 1420px !important;
+  max-width: 1400px !important;
+  padding-left: 1.5rem !important;
+  padding-right: 1.5rem !important;
 }
 
+/* Scrollbars */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.24);
-  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
 }
-::-webkit-scrollbar-thumb:hover { background: rgba(34, 211, 238, 0.5); }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
 
-/* Studio Header */
-.dm-header {
+/* Ultra-slim Top Bar (~48px) */
+.dm-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 18px;
-  margin-bottom: 10px;
-  background: var(--dm-bg-glass);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--dm-border-subtle);
-  border-radius: var(--dm-radius-lg);
-  box-shadow: var(--dm-shadow-card);
+  height: 44px;
+  gap: 12px;
 }
-.dm-brand { display: flex; align-items: center; gap: 13px; }
-.dm-logo-box {
-  width: 42px; height: 42px;
-  display: grid; place-items: center;
-  border-radius: 11px;
-  background: rgba(34, 211, 238, 0.08);
-  border: 1px solid rgba(34, 211, 238, 0.30);
-  box-shadow: var(--dm-glow-cyan);
-  flex-shrink: 0;
+.dm-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 .dm-logo-img {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   display: block;
+  flex-shrink: 0;
 }
-.dm-title {
+.dm-wordmark {
   margin: 0;
-  font-family: var(--dm-font-display);
-  font-size: 1.32rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  color: var(--dm-text-primary);
-  line-height: 1.15;
-}
-.dm-title-accent {
-  background: var(--dm-grad-brand);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-.dm-subtitle {
-  margin: 2px 0 0 0;
-  font-size: 0.79rem;
-  color: var(--dm-text-secondary);
-}
-.dm-header-pills {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.dm-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 11px;
-  border-radius: var(--dm-radius-pill);
-  font-family: var(--dm-font-mono);
-  font-size: 0.67rem;
+  font-family: var(--dm-font-sans);
+  font-size: 0.95rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  border: 1px solid var(--dm-border-subtle);
-  white-space: nowrap;
-}
-.dm-status-ready {
-  color: var(--dm-emerald);
-  background: rgba(52, 211, 153, 0.09);
-  border-color: rgba(52, 211, 153, 0.32);
-}
-.dm-status-demo {
-  color: var(--dm-cyan);
-  background: rgba(34, 211, 238, 0.09);
-  border-color: rgba(34, 211, 238, 0.34);
-}
-.dm-status-idle {
-  color: var(--dm-amber);
-  background: rgba(251, 191, 36, 0.09);
-  border-color: rgba(251, 191, 36, 0.32);
-}
-.dm-pulse-dot {
-  width: 7px; height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: dm-pulse 2s infinite ease-in-out;
-}
-@keyframes dm-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.42; transform: scale(0.8); }
-}
-
-/* Demo Hero Card (shown on zero-key first arrival) */
-.dm-hero-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 18px 20px;
-  margin-bottom: 10px;
-  border-radius: var(--dm-radius-lg);
-  background:
-    radial-gradient(500px circle at 0% 0%, rgba(34, 211, 238, 0.14), transparent 55%),
-    radial-gradient(460px circle at 100% 100%, rgba(167, 139, 250, 0.14), transparent 58%),
-    var(--dm-bg-surface);
-  border: 1px solid rgba(34, 211, 238, 0.28);
-  box-shadow: var(--dm-shadow-card);
-}
-.dm-hero-kicker {
-  font-family: var(--dm-font-mono);
-  font-size: 0.67rem;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--dm-cyan);
-}
-.dm-hero-title {
-  margin: 0;
-  font-family: var(--dm-font-display);
-  font-size: 1.38rem;
-  font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--dm-text-primary);
-  line-height: 1.2;
+  line-height: 1;
 }
-.dm-hero-body {
-  margin: 0;
-  font-size: 0.87rem;
-  line-height: 1.55;
+.dm-topbar-badge {
+  font-family: var(--dm-font-mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   color: var(--dm-text-secondary);
-  max-width: 72ch;
+  padding: 2px 7px;
+  border-radius: var(--dm-radius-sm);
+  border: 1px solid var(--dm-border);
+  background: var(--dm-surface-2);
+  white-space: nowrap;
+}
+.dm-topbar-divider {
+  height: 1px;
+  background: var(--dm-border);
+  margin: 0 0 10px 0;
 }
 
-/* KPI Strip */
-.dm-kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin: 8px 0 12px 0;
+/* Sidebar Brand & Section Headers */
+.dm-sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 0 12px 0;
+  border-bottom: 1px solid var(--dm-border);
+  margin-bottom: 12px;
 }
-.dm-kpi-tile {
+.dm-sidebar-logo {
+  width: 22px;
+  height: 22px;
+  display: block;
+  flex-shrink: 0;
+}
+.dm-sidebar-title {
+  font-family: var(--dm-font-sans);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--dm-text-primary);
+  line-height: 1.1;
+}
+.dm-sidebar-section {
+  font-family: var(--dm-font-mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--dm-text-muted);
+  margin: 12px 0 6px 0;
+}
+.dm-source-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 14px;
-  background: var(--dm-grad-surface), var(--dm-bg-surface);
-  border: 1px solid var(--dm-border-subtle);
-  border-radius: var(--dm-radius-md);
-  box-shadow: var(--dm-shadow-card);
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  background: var(--dm-surface-2);
+  border: 1px solid var(--dm-border);
+  border-radius: var(--dm-radius);
+}
+.dm-source-name {
+  font-size: 0.78rem;
+  color: var(--dm-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dm-source-meta {
+  font-family: var(--dm-font-mono);
+  font-size: 0.64rem;
+  color: var(--dm-text-muted);
+  flex-shrink: 0;
+}
+.dm-sidebar-links {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.dm-sidebar-link {
+  flex: 1;
+  text-align: center;
+  padding: 5px 8px;
+  border-radius: var(--dm-radius);
+  font-family: var(--dm-font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  text-decoration: none !important;
+  color: var(--dm-text-secondary) !important;
+  background: transparent;
+  border: 1px solid var(--dm-border);
+}
+.dm-sidebar-link:hover {
+  color: var(--dm-text-primary) !important;
+  background: var(--dm-surface-3);
+  border-color: var(--dm-border-hover);
+}
+
+/* Corpus Summary Strip (compact, flat, monochrome) */
+.dm-kpi-strip {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 6px 0 10px 0;
+  border-bottom: 1px solid var(--dm-border);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.dm-kpi-tile {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
 }
 .dm-kpi-label {
   font-family: var(--dm-font-mono);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.07em;
+  font-size: 0.65rem;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--dm-text-muted);
 }
 .dm-kpi-value {
-  font-family: var(--dm-font-display);
-  font-size: 1.04rem;
-  font-weight: 700;
+  font-family: var(--dm-font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
   color: var(--dm-text-primary);
   font-variant-numeric: tabular-nums;
 }
 
-/* Bento Cards */
-.dm-bento-card {
-  background: var(--dm-grad-surface), var(--dm-bg-surface);
-  border: 1px solid var(--dm-border-subtle);
+/* Flat Surface Cards (no nested card-inside-card chrome, no shadows) */
+.dm-surface-card {
+  background: var(--dm-surface-2);
+  border: 1px solid var(--dm-border);
   border-radius: var(--dm-radius-lg);
-  padding: 14px 16px;
-  box-shadow: var(--dm-shadow-card);
+  padding: 13px 15px;
   margin-bottom: 10px;
-  transition: border-color var(--dm-dur-fast) var(--dm-ease),
-              transform var(--dm-dur-fast) var(--dm-ease);
 }
-.dm-bento-card:hover {
-  border-color: var(--dm-border-accent);
+.dm-surface-card:hover {
+  border-color: var(--dm-border-hover);
 }
+
+/* Empty State — quiet, centered, Perplexity/Linear tone */
 .dm-empty-card {
-  background:
-    radial-gradient(420px circle at 50% 0%, rgba(34, 211, 238, 0.09), transparent 60%),
-    var(--dm-bg-surface);
-  border: 1px dashed rgba(148, 163, 184, 0.28);
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.11);
   border-radius: var(--dm-radius-lg);
-  padding: 28px 24px;
+  padding: 28px 22px;
   text-align: center;
-  margin: 10px 0 14px 0;
+  margin: 8px 0 14px 0;
 }
 .dm-empty-badge {
-  display: inline-flex;
-  padding: 3px 10px;
-  border-radius: var(--dm-radius-pill);
+  display: inline-block;
   font-family: var(--dm-font-mono);
-  font-size: 0.66rem;
-  font-weight: 600;
+  font-size: 0.64rem;
+  font-weight: 500;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--dm-cyan);
-  background: rgba(34, 211, 238, 0.10);
-  border: 1px solid rgba(34, 211, 238, 0.30);
-  margin-bottom: 10px;
+  color: var(--dm-text-muted);
+  margin-bottom: 8px;
 }
 .dm-empty-title {
-  font-family: var(--dm-font-display);
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-family: var(--dm-font-sans);
+  font-size: 0.98rem;
+  font-weight: 500;
   color: var(--dm-text-primary);
   margin: 0 0 6px 0;
 }
 .dm-empty-body {
-  font-size: 0.86rem;
+  font-size: 0.83rem;
   color: var(--dm-text-secondary);
-  max-width: 56ch;
+  max-width: 52ch;
   margin: 0 auto;
   line-height: 1.55;
 }
+
+/* Metrics */
 .dm-metric-label {
   font-family: var(--dm-font-mono);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.07em;
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--dm-text-muted);
 }
 .dm-metric-value {
-  font-family: var(--dm-font-display);
-  font-size: 1.42rem;
-  font-weight: 700;
+  font-family: var(--dm-font-sans);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--dm-text-primary);
   font-variant-numeric: tabular-nums;
   margin-top: 4px;
@@ -403,16 +370,18 @@ div[data-testid="stBottom"] > div {
   margin-top: 3px;
   line-height: 1.45;
 }
+
+/* Document Cards */
 .dm-file-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 .dm-file-name {
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 0.84rem;
+  font-weight: 500;
   color: var(--dm-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -420,84 +389,88 @@ div[data-testid="stBottom"] > div {
 }
 .dm-file-badge {
   display: inline-flex;
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: var(--dm-radius-sm);
   font-family: var(--dm-font-mono);
-  font-size: 0.64rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: var(--dm-text-secondary);
+  background: var(--dm-surface-3);
+  border: 1px solid var(--dm-border);
   flex-shrink: 0;
 }
-.dm-badge-pdf { color: #22D3EE; background: rgba(34,211,238,0.12); border: 1px solid rgba(34,211,238,0.30); }
-.dm-badge-md  { color: #A78BFA; background: rgba(167,139,250,0.12); border: 1px solid rgba(167,139,250,0.30); }
-.dm-badge-txt { color: #34D399; background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.30); }
 .dm-progress-track {
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.16);
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.07);
   overflow: hidden;
   margin-top: 10px;
 }
 .dm-progress-fill {
   height: 100%;
-  border-radius: 999px;
-  background: var(--dm-grad-brand);
+  border-radius: 2px;
+  background: var(--dm-accent);
 }
 
-/* Citation Cards, Inline Pills & Term Highlights */
+/* Citation Cards, Inline Pills & Highlighting */
 .dm-cite-card {
-  background: var(--dm-bg-elevated);
-  border: 1px solid var(--dm-border-subtle);
-  border-left: 3px solid var(--dm-cyan);
-  border-radius: var(--dm-radius-md);
-  padding: 13px 15px;
+  background: var(--dm-surface-2);
+  border: 1px solid var(--dm-border);
+  border-left: 2px solid var(--dm-accent);
+  border-radius: var(--dm-radius);
+  padding: 12px 14px;
   margin-bottom: 10px;
 }
 .dm-cite-label {
   font-family: var(--dm-font-mono);
-  font-size: 0.71rem;
-  font-weight: 600;
-  color: var(--dm-cyan);
+  font-size: 0.69rem;
+  font-weight: 500;
+  color: var(--dm-text-primary);
   margin-bottom: 6px;
 }
 .dm-cite-excerpt {
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   line-height: 1.6;
   color: var(--dm-text-secondary);
 }
 mark.dm-hl {
-  background: rgba(34, 211, 238, 0.22);
-  color: #E0F2FE;
-  border-bottom: 1px solid rgba(34, 211, 238, 0.65);
-  border-radius: 3px;
+  background: var(--dm-accent-subtle);
+  color: var(--dm-text-primary);
+  border-bottom: 1px solid var(--dm-accent);
+  border-radius: 2px;
   padding: 0 2px;
 }
 .dm-cite-pill {
   display: inline-block;
-  padding: 0 6px;
-  margin: 0 2px;
-  border-radius: 5px;
+  padding: 0 5px;
+  margin: 0 1px;
+  border-radius: var(--dm-radius-sm);
   font-family: var(--dm-font-mono);
-  font-size: 0.71rem;
-  font-weight: 600;
+  font-size: 0.7rem;
+  font-weight: 500;
   text-decoration: none !important;
-  color: var(--dm-cyan) !important;
-  background: rgba(34, 211, 238, 0.12);
-  border: 1px solid rgba(34, 211, 238, 0.34);
+  color: var(--dm-text-primary) !important;
+  background: var(--dm-surface-3);
+  border: 1px solid var(--dm-border-hover);
+}
+.dm-cite-pill:hover {
+  border-color: var(--dm-accent);
+  color: #ffffff !important;
 }
 .dm-cite-invalid {
-  color: var(--dm-rose) !important;
-  background: rgba(251, 113, 133, 0.12);
-  border-color: rgba(251, 113, 133, 0.38);
+  color: var(--dm-status-err) !important;
+  background: rgba(217, 107, 107, 0.1);
+  border-color: rgba(217, 107, 107, 0.35);
 }
 
 /* Chunk Explorer Cards */
 .dm-chunk-card {
-  background: var(--dm-bg-surface);
-  border: 1px solid var(--dm-border-subtle);
-  border-radius: var(--dm-radius-md);
-  padding: 12px 14px;
+  background: var(--dm-surface-2);
+  border: 1px solid var(--dm-border);
+  border-radius: var(--dm-radius);
+  padding: 11px 13px;
   margin-bottom: 8px;
 }
 .dm-chunk-head {
@@ -506,21 +479,21 @@ mark.dm-hl {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 .dm-chunk-id {
   font-family: var(--dm-font-mono);
-  font-size: 0.71rem;
-  font-weight: 600;
-  color: var(--dm-cyan);
+  font-size: 0.69rem;
+  font-weight: 500;
+  color: var(--dm-text-primary);
 }
 .dm-chunk-meta {
   font-family: var(--dm-font-mono);
-  font-size: 0.67rem;
+  font-size: 0.65rem;
   color: var(--dm-text-muted);
 }
 .dm-chunk-body {
-  font-size: 0.82rem;
+  font-size: 0.81rem;
   line-height: 1.55;
   color: var(--dm-text-secondary);
 }
@@ -529,208 +502,273 @@ mark.dm-hl {
 .dm-verdict-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
   align-items: center;
-  margin: 4px 0 10px 0;
+  margin: 0 0 10px 0;
 }
 .dm-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: var(--dm-radius-pill);
+  padding: 2px 8px;
+  border-radius: var(--dm-radius-sm);
   font-family: var(--dm-font-mono);
-  font-size: 0.66rem;
-  font-weight: 600;
-  border: 1px solid var(--dm-border-subtle);
-  background: var(--dm-bg-elevated);
+  font-size: 0.64rem;
+  font-weight: 500;
+  border: 1px solid var(--dm-border);
+  background: var(--dm-surface-3);
   color: var(--dm-text-secondary);
 }
-.dm-chip-emerald { color: var(--dm-emerald); border-color: rgba(52,211,153,0.34); background: rgba(52,211,153,0.09); }
-.dm-chip-amber   { color: var(--dm-amber);   border-color: rgba(251,191,36,0.34); background: rgba(251,191,36,0.09); }
-.dm-chip-cyan    { color: var(--dm-cyan);    border-color: rgba(34,211,238,0.34); background: rgba(34,211,238,0.09); }
-.dm-chip-violet  { color: var(--dm-violet);  border-color: rgba(167,139,250,0.34); background: rgba(167,139,250,0.09); }
+.dm-chip-ok {
+  color: var(--dm-status-ok);
+  border-color: rgba(76, 183, 130, 0.28);
+  background: rgba(76, 183, 130, 0.08);
+}
+.dm-chip-warn {
+  color: var(--dm-status-warn);
+  border-color: rgba(212, 155, 75, 0.28);
+  background: rgba(212, 155, 75, 0.08);
+}
+.dm-chip-accent {
+  color: #c5cbf7;
+  border-color: var(--dm-accent-border);
+  background: var(--dm-accent-subtle);
+}
 
-/* Live Agent Activity Feed */
+/* Agent Trace Feed */
 .dm-feed-item {
-  position: relative;
-  padding: 9px 12px 9px 13px;
-  border-left: 2px solid var(--node-color, var(--dm-border-default));
-  background: rgba(21, 27, 39, 0.72);
-  border-radius: 0 var(--dm-radius-md) var(--dm-radius-md) 0;
-  margin-bottom: 7px;
+  padding: 8px 11px;
+  border-left: 2px solid var(--dm-border-hover);
+  background: var(--dm-surface-2);
+  border-radius: 0 var(--dm-radius) var(--dm-radius) 0;
+  margin-bottom: 6px;
 }
 .dm-feed-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
   font-family: var(--dm-font-mono);
-  font-size: 0.67rem;
+  font-size: 0.65rem;
 }
-.dm-feed-agent { color: var(--node-color, var(--dm-cyan)); font-weight: 600; }
-.dm-feed-time  { color: var(--dm-text-muted); }
-.dm-feed-body  { font-size: 0.79rem; color: var(--dm-text-secondary); margin-top: 3px; line-height: 1.45; }
-
-/* Sidebar Mini Brand & Links */
-.dm-sidebar-brand {
-  display: flex; align-items: center; gap: 10px;
-  padding: 2px 0 12px 0;
-  border-bottom: 1px solid var(--dm-border-subtle);
-  margin-bottom: 12px;
+.dm-feed-agent {
+  color: var(--dm-text-primary);
+  font-weight: 500;
 }
-.dm-sidebar-logo { width: 28px; height: 28px; display: block; flex-shrink: 0; }
-.dm-sidebar-title {
-  font-family: var(--dm-font-display);
-  font-size: 1.04rem; font-weight: 700;
-  color: var(--dm-text-primary); line-height: 1.1;
+.dm-feed-time {
+  color: var(--dm-text-muted);
 }
-.dm-sidebar-tag {
-  font-family: var(--dm-font-mono);
-  font-size: 0.63rem; color: var(--dm-cyan);
-  letter-spacing: 0.06em;
-}
-.dm-sidebar-links {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-.dm-sidebar-link {
-  flex: 1;
-  text-align: center;
-  padding: 6px 8px;
-  border-radius: var(--dm-radius-sm);
-  font-family: var(--dm-font-mono);
-  font-size: 0.66rem;
-  font-weight: 600;
-  text-decoration: none !important;
-  color: var(--dm-text-secondary) !important;
-  background: var(--dm-bg-elevated);
-  border: 1px solid var(--dm-border-subtle);
-}
-.dm-sidebar-link:hover {
-  color: var(--dm-cyan) !important;
-  border-color: var(--dm-border-accent);
+.dm-feed-body {
+  font-size: 0.78rem;
+  color: var(--dm-text-secondary);
+  margin-top: 3px;
+  line-height: 1.45;
 }
 
-/* Native Alert Card */
+/* Alert Card */
 .dm-alert {
-  padding: 10px 14px;
-  border-radius: var(--dm-radius-md);
-  font-size: 0.83rem;
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  background: rgba(251, 191, 36, 0.09);
-  color: var(--dm-amber);
+  padding: 9px 13px;
+  border-radius: var(--dm-radius);
+  font-size: 0.81rem;
+  border: 1px solid rgba(212, 155, 75, 0.28);
+  background: rgba(212, 155, 75, 0.08);
+  color: var(--dm-status-warn);
   margin: 8px 0;
 }
 .dm-alert-error {
-  border-color: rgba(251, 113, 133, 0.40);
-  background: rgba(251, 113, 133, 0.09);
-  color: var(--dm-rose);
+  border-color: rgba(217, 107, 107, 0.32);
+  background: rgba(217, 107, 107, 0.08);
+  color: var(--dm-status-err);
 }
 
-/* Native Streamlit Widget Overrides */
+/* Quiet Welcome Heading (zero-doc state) */
+.dm-welcome {
+  padding: 36px 8px 20px 8px;
+}
+.dm-welcome-title {
+  margin: 0 0 8px 0;
+  font-family: var(--dm-font-sans);
+  font-size: 1.4rem;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: var(--dm-text-primary);
+}
+.dm-welcome-body {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--dm-text-secondary);
+  max-width: 56ch;
+}
+
+/* Native Streamlit Widget Overrides — Solid #5e6ad2, 6px radius, ZERO gradients/glow */
 div[data-testid="stChatMessage"] {
-  background: var(--dm-bg-surface);
-  border: 1px solid var(--dm-border-subtle);
-  border-radius: var(--dm-radius-lg);
-  padding: 13px 17px;
-  margin-bottom: 11px;
-  box-shadow: var(--dm-shadow-card);
+  background: var(--dm-surface-2) !important;
+  border: 1px solid var(--dm-border) !important;
+  border-radius: var(--dm-radius-lg) !important;
+  padding: 13px 16px !important;
+  margin-bottom: 10px !important;
+  box-shadow: none !important;
 }
 div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
-  background: rgba(34, 211, 238, 0.05);
-  border-color: rgba(34, 211, 238, 0.24);
+  background: var(--dm-surface-1) !important;
+  border-color: var(--dm-border) !important;
 }
 
-/* Primary button: exclude :disabled so disabled buttons never glow */
 button[kind="primary"]:not(:disabled) {
-  background: var(--dm-grad-cta) !important;
-  border: none !important;
-  color: #FFFFFF !important;
-  font-weight: 600 !important;
-  border-radius: var(--dm-radius-md) !important;
-  box-shadow: var(--dm-glow-cyan) !important;
-  transition: transform var(--dm-dur-fast) var(--dm-ease), filter var(--dm-dur-fast) var(--dm-ease);
+  background: #5e6ad2 !important;
+  background-image: none !important;
+  border: 1px solid #5e6ad2 !important;
+  color: #f7f8f8 !important;
+  font-weight: 500 !important;
+  font-size: 0.82rem !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 button[kind="primary"]:not(:disabled):hover {
-  transform: translateY(-1px);
-  filter: brightness(1.09);
+  background: #6c77dc !important;
+  border-color: #6c77dc !important;
+  transform: none !important;
+  filter: none !important;
 }
 button[kind="primary"]:disabled,
 button[kind="secondary"]:disabled,
 button[disabled] {
-  background: #1B2230 !important;
+  background: var(--dm-surface-2) !important;
   background-image: none !important;
-  border: 1px solid rgba(148, 163, 184, 0.16) !important;
-  color: #64748B !important;
+  border: 1px solid var(--dm-border) !important;
+  color: var(--dm-text-muted) !important;
   box-shadow: none !important;
   filter: none !important;
-  opacity: 0.62 !important;
+  opacity: 0.65 !important;
   cursor: not-allowed !important;
   transform: none !important;
 }
 
 button[kind="secondary"]:not(:disabled) {
-  background: var(--dm-bg-elevated) !important;
-  border: 1px solid var(--dm-border-subtle) !important;
-  color: var(--dm-text-primary) !important;
-  border-radius: var(--dm-radius-md) !important;
-  transition: border-color var(--dm-dur-fast) var(--dm-ease),
-              background-color var(--dm-dur-fast) var(--dm-ease),
-              transform var(--dm-dur-fast) var(--dm-ease);
-}
-button[kind="secondary"]:not(:disabled):hover {
-  border-color: var(--dm-border-accent) !important;
-  background: var(--dm-bg-hover) !important;
-  transform: translateY(-1px);
-}
-
-/* Popover trigger button */
-div[data-testid="stPopover"] > button {
-  background: var(--dm-bg-elevated) !important;
-  border: 1px solid var(--dm-border-default) !important;
-  border-radius: var(--dm-radius-md) !important;
+  background: var(--dm-surface-2) !important;
+  border: 1px solid var(--dm-border) !important;
   color: var(--dm-text-primary) !important;
   font-weight: 500 !important;
+  font-size: 0.8rem !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
-div[data-testid="stPopover"] > button:hover {
-  border-color: var(--dm-cyan) !important;
-  background: var(--dm-bg-hover) !important;
+button[kind="secondary"]:not(:disabled):hover {
+  background: var(--dm-surface-3) !important;
+  border-color: var(--dm-border-hover) !important;
+  transform: none !important;
 }
 
-div[data-testid="stChatInput"] textarea {
-  background: var(--dm-bg-elevated) !important;
-  border: 1px solid var(--dm-border-default) !important;
+/* Segmented Control (top-bar mode switch) */
+div[data-testid="stSegmentedControl"] {
+  display: flex;
+  justify-content: flex-end;
+}
+div[data-testid="stSegmentedControl"] button {
+  font-family: var(--dm-font-sans) !important;
+  font-size: 0.78rem !important;
+  font-weight: 500 !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--dm-border) !important;
+  background: transparent !important;
+  color: var(--dm-text-secondary) !important;
+  box-shadow: none !important;
+  padding: 0.25rem 0.7rem !important;
+}
+div[data-testid="stSegmentedControl"] button[aria-checked="true"],
+div[data-testid="stSegmentedControl"] button[aria-pressed="true"] {
+  background: var(--dm-surface-3) !important;
+  border-color: var(--dm-border-hover) !important;
+  color: var(--dm-text-primary) !important;
+}
+
+/* Chat Input — single crisp Linear/Perplexity border */
+div[data-testid="stChatInput"] > div {
+  background: var(--dm-surface-2) !important;
+  border: 1px solid var(--dm-border-hover) !important;
   border-radius: var(--dm-radius-lg) !important;
+  box-shadow: none !important;
+}
+div[data-testid="stChatInput"] > div:focus-within {
+  border-color: var(--dm-accent) !important;
+  box-shadow: 0 0 0 1px var(--dm-accent) !important;
+}
+div[data-testid="stChatInput"] textarea {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
   color: var(--dm-text-primary) !important;
   font-family: var(--dm-font-sans) !important;
+  font-size: 0.86rem !important;
 }
 div[data-testid="stChatInput"] textarea:focus {
-  border-color: var(--dm-cyan) !important;
-  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.20) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
+
+/* Inline code inside answers — restrained monochrome instead of default green */
+div[data-testid="stChatMessage"] code,
+.stMarkdown code {
+  color: #e2e4e8 !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 4px !important;
+  padding: 0.08em 0.35em !important;
+  font-family: var(--dm-font-mono) !important;
+  font-size: 0.82em !important;
+}
+
+/* Tabs */
 button[data-baseweb="tab"] {
-  font-family: var(--dm-font-display) !important;
-  font-weight: 600 !important;
+  font-family: var(--dm-font-sans) !important;
+  font-size: 0.8rem !important;
+  font-weight: 500 !important;
   color: var(--dm-text-secondary) !important;
 }
 button[data-baseweb="tab"][aria-selected="true"] {
-  color: var(--dm-cyan) !important;
+  color: var(--dm-text-primary) !important;
 }
-section[data-testid="stFileUploaderDropzone"] {
-  background: var(--dm-bg-elevated) !important;
-  border: 1.5px dashed var(--dm-border-default) !important;
-  border-radius: var(--dm-radius-lg) !important;
-}
-section[data-testid="stFileUploaderDropzone"]:hover {
-  border-color: var(--dm-cyan) !important;
+div[data-baseweb="tab-highlight"] {
+  background-color: var(--dm-accent) !important;
 }
 
+/* File Uploader in Sidebar */
+section[data-testid="stFileUploaderDropzone"] {
+  background: var(--dm-surface-2) !important;
+  border: 1px dashed rgba(255, 255, 255, 0.14) !important;
+  border-radius: var(--dm-radius) !important;
+  padding: 0.65rem !important;
+}
+section[data-testid="stFileUploaderDropzone"]:hover {
+  border-color: var(--dm-accent) !important;
+}
+
+/* Inputs & Selectboxes */
+div[data-baseweb="input"] > div,
+div[data-baseweb="select"] > div {
+  background-color: var(--dm-surface-2) !important;
+  border-color: var(--dm-border) !important;
+  border-radius: var(--dm-radius) !important;
+}
+
+/* Expander */
+div[data-testid="stExpander"] {
+  background: var(--dm-surface-1) !important;
+  border: 1px solid var(--dm-border) !important;
+  border-radius: var(--dm-radius) !important;
+}
+
+/* Responsive adjustments */
 @media (max-width: 960px) {
-  .block-container { padding: 0.75rem 0.9rem 6rem 0.9rem !important; }
-  .dm-header { flex-direction: column; align-items: flex-start; gap: 10px; }
-  .dm-kpi-strip { grid-template-columns: repeat(2, 1fr); }
-  .dm-hero-title { font-size: 1.18rem; }
+  .block-container { padding: 0.45rem 0.9rem 5.5rem 0.9rem !important; }
+  .dm-welcome { padding: 18px 4px 12px 4px; }
+  .dm-welcome-title { font-size: 1.18rem; }
+  .dm-kpi-strip { gap: 12px; }
+  div[data-testid="stBottom"] > div {
+    padding-left: 0.9rem !important;
+    padding-right: 0.9rem !important;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -757,62 +795,67 @@ def default_pipeline_state() -> dict[str, dict[str, str]]:
 def render_sidebar_brand() -> str:
     return (
         '<div class="dm-sidebar-brand">'
-        f'<img class="dm-sidebar-logo" src="{SIDEBAR_LOGO_URI}" alt="DocMind logo" width="28" height="28" />'
-        '<div>'
+        f'<img class="dm-sidebar-logo" src="{SIDEBAR_LOGO_URI}" alt="DocMind logo" width="22" height="22" />'
         '<div class="dm-sidebar-title">DocMind</div>'
-        '<div class="dm-sidebar-tag">DOCUMENT INTELLIGENCE</div>'
-        '</div>'
         '</div>'
     )
+
+
+def render_sidebar_sources(doc_details: Sequence[dict[str, Any]]) -> str:
+    """Render a compact NotebookLM-style sources list inside the left sidebar."""
+    items = []
+    for doc in doc_details:
+        name = html.escape(str(doc.get("name", "document")))
+        chunks = int(doc.get("chunks", 0))
+        items.append(
+            '<div class="dm-source-item">'
+            f'<span class="dm-source-name" title="{name}">{name}</span>'
+            f'<span class="dm-source-meta">{chunks}ch</span>'
+            '</div>'
+        )
+    return "".join(items)
 
 
 def render_sidebar_links() -> str:
     return (
         '<div class="dm-sidebar-links">'
-        f'<a class="dm-sidebar-link" href="{LIVE_DEMO_URL}" target="_blank" rel="noopener">Live App ↗</a>'
-        f'<a class="dm-sidebar-link" href="{GITHUB_REPO_URL}" target="_blank" rel="noopener">GitHub ↗</a>'
+        f'<a class="dm-sidebar-link" href="{LIVE_DEMO_URL}" target="_blank" rel="noopener">Live App</a>'
+        f'<a class="dm-sidebar-link" href="{GITHUB_REPO_URL}" target="_blank" rel="noopener">GitHub</a>'
         '</div>'
     )
 
 
 def render_header(indexed: bool = False, file_count: int = 0, demo_mode: bool = False) -> str:
+    """Render an ultra-slim single-row wordmark header (no yellow pills, no neon)."""
+    badge_html = ""
     if demo_mode:
-        pill_class = "dm-status-demo"
-        pill_text = f"SAMPLE WORKSPACE · {int(file_count)} DOCS"
+        badge_html = (
+            f'<span class="dm-topbar-badge">SAMPLE WORKSPACE · {int(file_count)} DOCS</span>'
+        )
     elif indexed:
-        pill_class = "dm-status-ready"
-        pill_text = f"INDEX READY · {int(file_count)}"
-    else:
-        pill_class = "dm-status-idle"
-        pill_text = "AWAITING DOCS"
+        badge_html = (
+            f'<span class="dm-topbar-badge">{int(file_count)} SOURCE{"S" if file_count != 1 else ""}</span>'
+        )
 
     return (
-        '<div class="dm-header">'
+        '<div class="dm-topbar">'
         '<div class="dm-brand">'
-        '<div class="dm-logo-box">'
-        f'<img class="dm-logo-img" src="{HEADER_LOGO_URI}" alt="DocMind Studio logo" width="28" height="28" />'
-        '</div>'
-        '<div>'
-        '<h1 class="dm-title">DocMind <span class="dm-title-accent">Studio</span></h1>'
-        '<p class="dm-subtitle">Grounded RAG &amp; 5-agent verification workbench over your documents</p>'
-        '</div>'
-        '</div>'
-        '<div class="dm-header-pills">'
-        f'<div class="dm-status-pill {pill_class}"><span class="dm-pulse-dot"></span>{html.escape(pill_text)}</div>'
+        f'<img class="dm-logo-img" src="{HEADER_LOGO_URI}" alt="DocMind logo" width="22" height="22" />'
+        '<span class="dm-wordmark">DocMind</span>'
+        f'{badge_html}'
         '</div>'
         '</div>'
     )
 
 
-def render_demo_hero() -> str:
+def render_welcome_state() -> str:
+    """Quiet Perplexity/NotebookLM empty workspace prompt."""
     return (
-        '<div class="dm-hero-card">'
-        '<div class="dm-hero-kicker">Interactive Sample Workspace</div>'
-        '<h2 class="dm-hero-title">5 agents retrieve, verify, and cite every answer.</h2>'
-        '<p class="dm-hero-body">'
-        'Explore the pre-indexed <strong>FastAPI &amp; RAG Architecture Pack</strong> with clickable '
-        '<code>[S1]</code>–<code>[S7]</code> citations, highlighted source passages, corpus analytics, '
-        'and a live <strong>Analyst &harr; Verifier</strong> review loop—no API key required.'
+        '<div class="dm-welcome">'
+        '<h1 class="dm-welcome-title">Ask across your documents</h1>'
+        '<p class="dm-welcome-body">'
+        'Add PDF, Markdown, or text files from the Sources panel on the left, '
+        'or load the sample workspace to inspect a verified 5-agent analysis with inline citations.'
         '</p>'
         '</div>'
     )
@@ -820,7 +863,7 @@ def render_demo_hero() -> str:
 
 def render_kpi_strip(files: int, sections: int, chunks: int, top_k: int) -> str:
     tiles = [
-        ("Files", str(files)),
+        ("Sources", str(files)),
         ("Sections", str(sections)),
         ("Chunks", str(chunks)),
         ("Top-K", str(top_k)),
@@ -849,110 +892,101 @@ def render_agent_dag_html(
     elapsed_ms: int | None = None,
     revisions_used: int = 0,
 ) -> str:
-    """Build a self-contained animated SVG 5-Agent DAG for st.components.v1.html().
-
-    Includes curved bezier connectors, travelling pulse packets, a visible
-    Analyst <-> Verifier revision-loop arc, and click-to-inspect node details.
-    """
+    """Build a restrained monochrome-slate 5-agent SVG pipeline with subtle #5e6ad2 active state."""
     current = state or default_pipeline_state()
     elapsed_txt = f"{elapsed_ms / 1000:.2f}s" if isinstance(elapsed_ms, (int, float)) else "—"
     status_upper = str(overall_status or "READY").upper()
 
     if status_upper == "RUNNING":
-        badge_bg, badge_fg, badge_bd = "rgba(34,211,238,0.14)", "#22D3EE", "rgba(34,211,238,0.45)"
+        badge_bg, badge_fg, badge_bd = "rgba(94,106,210,0.16)", "#c5cbf7", "rgba(94,106,210,0.40)"
     elif status_upper in {"PASS", "VERIFIED"}:
-        badge_bg, badge_fg, badge_bd = "rgba(52,211,153,0.14)", "#34D399", "rgba(52,211,153,0.45)"
+        badge_bg, badge_fg, badge_bd = "rgba(76,183,130,0.10)", "#4cb782", "rgba(76,183,130,0.30)"
     elif status_upper in {"REVISE", "WARN", "ERROR"}:
-        badge_bg, badge_fg, badge_bd = "rgba(251,191,36,0.14)", "#FBBF24", "rgba(251,191,36,0.45)"
+        badge_bg, badge_fg, badge_bd = "rgba(212,155,75,0.10)", "#d49b4b", "rgba(212,155,75,0.30)"
     else:
-        badge_bg, badge_fg, badge_bd = "rgba(148,163,184,0.12)", "#CBD5E1", "rgba(148,163,184,0.28)"
+        badge_bg, badge_fg, badge_bd = "rgba(255,255,255,0.04)", "#8a8f98", "rgba(255,255,255,0.08)"
 
     nodes_payload = []
-    xs = [18, 224, 430, 636, 842]
-    node_w = 160
-    node_h = 72
-    node_y = 26
+    xs = [12, 214, 416, 618, 820]
+    node_w = 186
+    node_h = 58
+    node_y = 14
 
     svg_nodes = []
     svg_edges = []
 
-    def _state_colors(st_name: str, base_color: str) -> tuple[str, str]:
+    def _state_colors(st_name: str) -> tuple[str, str, str]:
         if st_name == "running":
-            return base_color, base_color
+            return "#5e6ad2", "#5e6ad2", "#f7f8f8"
         if st_name in {"ok", "done", "revised"}:
-            return "rgba(52,211,153,0.58)", "#34D399"
+            return "rgba(255,255,255,0.13)", "#4cb782", "#f7f8f8"
         if st_name == "warn":
-            return "rgba(251,191,36,0.68)", "#FBBF24"
+            return "rgba(212,155,75,0.45)", "#d49b4b", "#f7f8f8"
         if st_name == "error":
-            return "rgba(251,113,133,0.72)", "#FB7185"
-        return "rgba(148,163,184,0.24)", "#64748B"
+            return "rgba(217,107,107,0.48)", "#d96b6b", "#f7f8f8"
+        return "rgba(255,255,255,0.07)", "#62666d", "#8a8f98"
 
-    # Forward curved bezier edges between consecutive nodes
+    # Straight, crisp connecting edges
     for i in range(4):
         x1 = xs[i] + node_w
         y1 = node_y + node_h / 2
         x2 = xs[i + 1]
         y2 = y1
-        cx = (x1 + x2) / 2
-        arc_y = y1 - 14 if i % 2 == 0 else y1 + 14
         src_st = str(current.get(AGENT_META[i][0], {}).get("status", "idle"))
         dst_st = str(current.get(AGENT_META[i + 1][0], {}).get("status", "idle"))
         is_active = src_st == "running" or dst_st == "running"
         is_done = src_st in {"ok", "done", "revised"}
-        stroke = "#22D3EE" if is_active else ("rgba(52,211,153,0.65)" if is_done else "rgba(148,163,184,0.28)")
-        dash = 'stroke-dasharray="5 4" class="edge-flow"' if is_active else ""
-        path_id = f"edge-{i}"
-        path_d = f"M {x1} {y1} Q {cx} {arc_y} {x2} {y2}"
+        stroke = "#5e6ad2" if is_active else ("rgba(255,255,255,0.22)" if is_done else "rgba(255,255,255,0.09)")
+        dash = 'stroke-dasharray="4 3" class="edge-flow"' if is_active else ""
+        path_d = f"M {x1} {y1} L {x2} {y2}"
         svg_edges.append(
-            f'<path id="{path_id}" d="{path_d}" fill="none" stroke="{stroke}" stroke-width="2" {dash} marker-end="url(#arrow)" />'
+            f'<path d="{path_d}" fill="none" stroke="{stroke}" stroke-width="1.25" {dash} marker-end="url(#arrow)" />'
         )
-        if is_active or is_done:
-            dur = "1.1s" if is_active else "2.4s"
-            dot_col = "#22D3EE" if is_active else "#34D399"
+        if is_active:
             svg_edges.append(
-                f'<circle r="3.2" fill="{dot_col}" opacity="0.95">'
-                f'<animateMotion dur="{dur}" repeatCount="indefinite" path="{path_d}" />'
+                f'<circle r="2.4" fill="#5e6ad2">'
+                f'<animateMotion dur="1.2s" repeatCount="indefinite" path="{path_d}" />'
                 '</circle>'
             )
 
-    # Revision loop arc: Verifier (index 3) -> Analyst (index 2)
+    # Restrained Verifier -> Analyst revision loop arc
     rev_active = revisions_used > 0 or str(current.get("verifier", {}).get("status", "")) == "warn"
-    rev_stroke = "#FBBF24" if rev_active else "rgba(167,139,250,0.42)"
+    rev_stroke = "#5e6ad2" if rev_active else "rgba(255,255,255,0.12)"
     rev_label = f"REVISE LOOP · {revisions_used} RETRY" if revisions_used > 0 else "ANALYST ↔ VERIFIER · MAX 1 RETRY"
-    rev_text_fill = "#FBBF24" if rev_active else "#A78BFA"
+    rev_text_fill = "#c5cbf7" if rev_active else "#62666d"
     rev_x1 = xs[3] + node_w / 2
     rev_x2 = xs[2] + node_w / 2
     rev_y_start = node_y + node_h
-    rev_path = f"M {rev_x1} {rev_y_start} C {rev_x1} {rev_y_start + 54}, {rev_x2} {rev_y_start + 54}, {rev_x2} {rev_y_start + 4}"
+    rev_path = f"M {rev_x1} {rev_y_start} C {rev_x1} {rev_y_start + 34}, {rev_x2} {rev_y_start + 34}, {rev_x2} {rev_y_start + 3}"
     rev_class = "edge-flow" if rev_active else ""
     svg_edges.append(
-        f'<path d="{rev_path}" fill="none" stroke="{rev_stroke}" stroke-width="1.8" stroke-dasharray="6 4" class="{rev_class}" marker-end="url(#arrowRev)" />'
+        f'<path d="{rev_path}" fill="none" stroke="{rev_stroke}" stroke-width="1.2" stroke-dasharray="4 3" class="{rev_class}" marker-end="url(#arrowRev)" />'
     )
     if rev_active:
         svg_edges.append(
-            f'<circle r="3" fill="#FBBF24">'
-            f'<animateMotion dur="1.8s" repeatCount="indefinite" path="{rev_path}" />'
+            f'<circle r="2.2" fill="#5e6ad2">'
+            f'<animateMotion dur="1.9s" repeatCount="indefinite" path="{rev_path}" />'
             '</circle>'
         )
     mid_rev_x = (rev_x1 + rev_x2) / 2
     svg_edges.append(
-        f'<rect x="{mid_rev_x - 102}" y="{rev_y_start + 30}" width="204" height="20" rx="10" fill="#10141D" stroke="{rev_stroke}" stroke-width="1" />'
-        f'<text x="{mid_rev_x}" y="{rev_y_start + 43.5}" text-anchor="middle" fill="{rev_text_fill}" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600" letter-spacing="0.06em">{html.escape(rev_label)}</text>'
+        f'<rect x="{mid_rev_x - 98}" y="{rev_y_start + 17}" width="196" height="17" rx="4" fill="#0f1011" stroke="{rev_stroke}" stroke-width="1" />'
+        f'<text x="{mid_rev_x}" y="{rev_y_start + 28.5}" text-anchor="middle" fill="{rev_text_fill}" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="500" letter-spacing="0.05em">{html.escape(rev_label)}</text>'
     )
 
-    for idx, (node_id, label, color, desc) in enumerate(AGENT_META):
+    for idx, (node_id, label, _color, desc) in enumerate(AGENT_META):
         info = current.get(node_id, {"status": "idle", "meta": "Standby"})
         node_status = str(info.get("status", "idle"))
         node_meta = str(info.get("meta", "Standby"))
-        short_meta = node_meta if len(node_meta) <= 23 else node_meta[:22].rstrip() + "…"
-        border_col, dot_col = _state_colors(node_status, color)
-        glow_attr = 'filter="url(#nodeGlow)"' if node_status == "running" else ""
+        short_meta = node_meta if len(node_meta) <= 25 else node_meta[:24].rstrip() + "…"
+        border_col, dot_col, label_col = _state_colors(node_status)
         pulse_cls = "dot-pulse" if node_status == "running" else ""
+        accent_color = "#5e6ad2" if node_status == "running" else dot_col
 
         nodes_payload.append({
             "id": node_id,
             "label": label,
-            "color": color,
+            "color": accent_color,
             "status": node_status.upper(),
             "meta": node_meta,
             "desc": desc,
@@ -960,12 +994,11 @@ def render_agent_dag_html(
 
         nx = xs[idx]
         svg_nodes.append(
-            f'<g class="dag-node" data-idx="{idx}" style="cursor:pointer" {glow_attr}>'
-            f'<rect x="{nx}" y="{node_y}" width="{node_w}" height="{node_h}" rx="12" fill="#151B27" stroke="{border_col}" stroke-width="1.6" />'
-            f'<rect x="{nx + 1}" y="{node_y + 1}" width="{node_w - 2}" height="3" rx="1.5" fill="{color}" opacity="0.72" />'
-            f'<text x="{nx + 14}" y="{node_y + 27}" fill="{color}" font-family="JetBrains Mono, monospace" font-size="10.8" font-weight="700" letter-spacing="0.06em">{html.escape(label)}</text>'
-            f'<circle class="{pulse_cls}" cx="{nx + node_w - 16}" cy="{node_y + 23}" r="4.2" fill="{dot_col}" />'
-            f'<text x="{nx + 14}" y="{node_y + 50}" fill="#CBD5E1" font-family="Inter, sans-serif" font-size="11.2">{html.escape(short_meta)}</text>'
+            f'<g class="dag-node" data-idx="{idx}" style="cursor:pointer">'
+            f'<rect x="{nx}" y="{node_y}" width="{node_w}" height="{node_h}" rx="6" fill="#161718" stroke="{border_col}" stroke-width="1.2" />'
+            f'<circle class="{pulse_cls}" cx="{nx + 14}" cy="{node_y + 20}" r="3" fill="{dot_col}" />'
+            f'<text x="{nx + 24}" y="{node_y + 23.5}" fill="{label_col}" font-family="JetBrains Mono, monospace" font-size="10" font-weight="500" letter-spacing="0.05em">{html.escape(label)}</text>'
+            f'<text x="{nx + 14}" y="{node_y + 42}" fill="#8a8f98" font-family="Inter, sans-serif" font-size="10.5">{html.escape(short_meta)}</text>'
             '</g>'
         )
 
@@ -979,33 +1012,29 @@ def render_agent_dag_html(
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     background: transparent;
-    color: #F8FAFC;
+    color: #f7f8f8;
     font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
     overflow: hidden;
   }}
   .wrap {{
-    background:
-      radial-gradient(480px circle at 10% 0%, rgba(34,211,238,0.09), transparent 55%),
-      radial-gradient(420px circle at 90% 100%, rgba(167,139,250,0.09), transparent 55%),
-      #10141D;
-    border: 1px solid rgba(148,163,184,0.16);
-    border-radius: 14px;
-    padding: 12px 16px 10px 16px;
-    box-shadow: 0 6px 24px rgba(0,0,0,0.36);
+    background: #0f1011;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 8px;
+    padding: 10px 12px 8px 12px;
   }}
   .head {{
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
   }}
   .head-title {{
     font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    color: #94A3B8;
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.07em;
+    color: #62666d;
     text-transform: uppercase;
   }}
   .head-right {{
@@ -1014,20 +1043,20 @@ def render_agent_dag_html(
     gap: 8px;
   }}
   .pill {{
-    padding: 2px 9px;
-    border-radius: 999px;
+    padding: 1px 7px;
+    border-radius: 4px;
     font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
     background: {badge_bg};
     color: {badge_fg};
     border: 1px solid {badge_bd};
   }}
   .time {{
     font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 10px;
-    color: #8899AE;
+    font-size: 9.5px;
+    color: #62666d;
   }}
   svg.dag {{
     width: 100%;
@@ -1038,36 +1067,36 @@ def render_agent_dag_html(
     animation: dash 1.2s linear infinite;
   }}
   @keyframes dash {{
-    from {{ stroke-dashoffset: 18; }}
+    from {{ stroke-dashoffset: 14; }}
     to {{ stroke-dashoffset: 0; }}
   }}
   .dot-pulse {{
-    animation: pulse 1.1s ease-in-out infinite;
+    animation: pulse 1.2s ease-in-out infinite;
     transform-box: fill-box;
     transform-origin: center;
   }}
   @keyframes pulse {{
     0%, 100% {{ transform: scale(1); opacity: 1; }}
-    50% {{ transform: scale(1.45); opacity: 0.55; }}
+    50% {{ transform: scale(1.4); opacity: 0.55; }}
   }}
   .dag-node rect:first-child {{
-    transition: stroke 160ms ease, fill 160ms ease;
+    transition: stroke 120ms ease, fill 120ms ease;
   }}
   .dag-node:hover rect:first-child {{
-    fill: #1A2233;
-    stroke: #22D3EE;
+    fill: #1b1c1d;
+    stroke: rgba(255,255,255,0.22);
   }}
   .detail-bar {{
-    margin-top: 6px;
-    padding-top: 7px;
-    border-top: 1px solid rgba(148,163,184,0.12);
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255,255,255,0.06);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    font-size: 11.5px;
-    color: #B4C0D2;
-    min-height: 22px;
+    font-size: 11px;
+    color: #8a8f98;
+    min-height: 18px;
   }}
   .detail-left {{
     display: flex;
@@ -1080,14 +1109,14 @@ def render_agent_dag_html(
   }}
   .detail-tag {{
     font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 10px;
-    font-weight: 700;
-    color: #22D3EE;
+    font-size: 9.5px;
+    font-weight: 500;
+    color: #f7f8f8;
   }}
   .detail-hint {{
     font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 9.5px;
-    color: #8899AE;
+    font-size: 9px;
+    color: #62666d;
     white-space: nowrap;
   }}
 </style>
@@ -1095,23 +1124,20 @@ def render_agent_dag_html(
 <body>
   <div class="wrap">
     <div class="head">
-      <div class="head-title">Multi-Agent Review Pipeline</div>
+      <div class="head-title">Pipeline</div>
       <div class="head-right">
-        <span class="time">Latency: {html.escape(elapsed_txt)}</span>
+        <span class="time">{html.escape(elapsed_txt)}</span>
         <span class="pill">{html.escape(status_upper)}</span>
       </div>
     </div>
-    <svg class="dag" viewBox="0 0 1020 156" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="5-Agent Orchestration DAG">
+    <svg class="dag" viewBox="0 0 1018 112" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="5-Agent Orchestration Pipeline">
       <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B" />
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#62666d" />
         </marker>
-        <marker id="arrowRev" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <marker id="arrowRev" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
           <path d="M 0 1 L 10 5 L 0 9 z" fill="{rev_stroke}" />
         </marker>
-        <filter id="nodeGlow" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#22D3EE" flood-opacity="0.45" />
-        </filter>
       </defs>
       {"".join(svg_edges)}
       {"".join(svg_nodes)}
@@ -1119,7 +1145,7 @@ def render_agent_dag_html(
     <div class="detail-bar">
       <div class="detail-left">
         <span class="detail-tag" id="d-tag">PIPELINE</span>
-        <span id="d-text">Select any stage to inspect its role, status, and latest output summary.</span>
+        <span id="d-text">Select a stage to inspect its role and latest output summary.</span>
       </div>
       <span class="detail-hint" id="d-status">Click a stage</span>
     </div>
@@ -1134,7 +1160,7 @@ def render_agent_dag_html(
         const n = nodes[Number(el.dataset.idx)];
         if (!n) return;
         tagEl.textContent = n.label;
-        tagEl.style.color = n.color;
+        tagEl.style.color = n.status === "RUNNING" ? "#5e6ad2" : "#f7f8f8";
         textEl.textContent = n.desc + " — " + n.meta;
         statusEl.textContent = n.status;
       }});
@@ -1147,35 +1173,34 @@ def render_agent_dag_html(
 def render_activity_feed(entries: Sequence[dict[str, Any]]) -> str:
     if not entries:
         return (
-            '<div class="dm-bento-card">'
-            '<div class="dm-metric-label">Agent Activity</div>'
+            '<div class="dm-surface-card">'
+            '<div class="dm-metric-label">Trace</div>'
             '<div class="dm-metric-sub" style="margin-top:6px;">'
-            'Open the sample workspace or ask a question to inspect step timings and verification results.'
+            'Load sample documents or ask a question to inspect step timings and verification results.'
             '</div></div>'
         )
     html_items = []
     for entry in entries[-14:]:
-        color = html.escape(str(entry.get("color", "#22D3EE")))
         agent = html.escape(str(entry.get("agent", "AGENT")).upper())
         ts = html.escape(str(entry.get("time", "")))
         dur = entry.get("duration_ms")
-        dur_txt = f" · +{int(dur)}ms" if isinstance(dur, (int, float)) else ""
+        dur_txt = f" · {int(dur)}ms" if isinstance(dur, (int, float)) else ""
         summary = html.escape(str(entry.get("summary", "")))
         html_items.append(
-            f'<div class="dm-feed-item" style="--node-color:{color}">'
-            f'<div class="dm-feed-top">'
+            '<div class="dm-feed-item">'
+            '<div class="dm-feed-top">'
             f'<span class="dm-feed-agent">{agent}</span>'
             f'<span class="dm-feed-time">{ts}{dur_txt}</span>'
-            f'</div>'
+            '</div>'
             f'<div class="dm-feed-body">{summary}</div>'
-            f'</div>'
+            '</div>'
         )
     return "".join(html_items)
 
 
 def render_metric_card(label: str, value: str, sub: str = "") -> str:
     return (
-        '<div class="dm-bento-card">'
+        '<div class="dm-surface-card">'
         f'<div class="dm-metric-label">{html.escape(label)}</div>'
         f'<div class="dm-metric-value">{html.escape(value)}</div>'
         f'<div class="dm-metric-sub">{html.escape(sub)}</div>'
@@ -1193,12 +1218,11 @@ def render_doc_card(doc: dict[str, Any], total_chunks: int) -> str:
     size_kb = float(doc.get("size_kb", 0.0))
     pct = min(100, int(round((chunks / total_chunks) * 100))) if total_chunks > 0 else 0
 
-    badge_cls = "dm-badge-pdf" if ext == "pdf" else ("dm-badge-md" if ext == "md" else "dm-badge-txt")
     return (
-        '<div class="dm-bento-card">'
+        '<div class="dm-surface-card">'
         '<div class="dm-file-row">'
         f'<span class="dm-file-name" title="{html.escape(name)}">{html.escape(name)}</span>'
-        f'<span class="dm-file-badge {badge_cls}">{html.escape(ext)}</span>'
+        f'<span class="dm-file-badge">{html.escape(ext)}</span>'
         '</div>'
         f'<div class="dm-metric-sub">{pages} section(s) · {chunks} chunks · ~{tokens:,} tokens · {size_kb:.1f} KB</div>'
         f'<div class="dm-progress-track"><div class="dm-progress-fill" style="width:{pct}%"></div></div>'
@@ -1214,8 +1238,7 @@ def render_citation_card(
     query: str | None = None,
 ) -> str:
     id_attr = f' id="{html.escape(anchor_id)}"' if anchor_id else ""
-    score_txt = f" · relevance {score:.2f}" if isinstance(score, (int, float)) else ""
-    # Highlight matched query terms safely if query is provided
+    score_txt = f" · {score:.2f}" if isinstance(score, (int, float)) else ""
     if query:
         import rag_utils
         body_html = rag_utils.highlight_query_terms(excerpt, query)
@@ -1245,15 +1268,14 @@ def render_chunk_card(row: dict[str, Any], highlight_query: str = "") -> str:
     if section:
         meta_parts.append(str(section))
     meta_parts.append(f"~{tokens} tok")
-    badge_cls = "dm-badge-pdf" if ext == "pdf" else ("dm-badge-md" if ext == "md" else "dm-badge-txt")
     body_html = rag_utils.highlight_query_terms(text, highlight_query) if highlight_query else html.escape(text)
     return (
         '<div class="dm-chunk-card">'
         '<div class="dm-chunk-head">'
         f'<span class="dm-chunk-id">{html.escape(chunk_id)}</span>'
-        f'<span class="dm-file-badge {badge_cls}">{html.escape(ext)}</span>'
+        f'<span class="dm-file-badge">{html.escape(ext)}</span>'
         '</div>'
-        f'<div class="dm-chunk-meta" style="margin-bottom:6px;">{html.escape(" · ".join(meta_parts))}</div>'
+        f'<div class="dm-chunk-meta" style="margin-bottom:5px;">{html.escape(" · ".join(meta_parts))}</div>'
         f'<div class="dm-chunk-body">{body_html}</div>'
         '</div>'
     )
@@ -1261,14 +1283,14 @@ def render_chunk_card(row: dict[str, Any], highlight_query: str = "") -> str:
 
 def render_verdict_bar(verdict: str, grounding_score: float, evidence_count: int, revisions: int, total_ms: int) -> str:
     pct = int(round(grounding_score * 100))
-    v_cls = "dm-chip-emerald" if verdict == "PASS" and pct >= 70 else "dm-chip-amber"
-    v_text = "VERIFIED" if verdict == "PASS" else "NEEDS REVIEW"
-    rev_cls = "dm-chip-violet" if revisions > 0 else ""
+    v_cls = "dm-chip-ok" if verdict == "PASS" and pct >= 70 else "dm-chip-warn"
+    v_text = "Verified" if verdict == "PASS" else "Needs review"
+    rev_cls = "dm-chip-accent" if revisions > 0 else ""
     return (
         '<div class="dm-verdict-bar">'
-        f'<span class="dm-chip {v_cls}">{html.escape(v_text)} · {pct}% GROUNDING</span>'
-        f'<span class="dm-chip dm-chip-cyan">{int(evidence_count)} SOURCES</span>'
-        f'<span class="dm-chip {rev_cls}">REVISIONS {int(revisions)}</span>'
+        f'<span class="dm-chip {v_cls}">{html.escape(v_text)} · {pct}%</span>'
+        f'<span class="dm-chip">{int(evidence_count)} sources</span>'
+        f'<span class="dm-chip {rev_cls}">Revisions {int(revisions)}</span>'
         f'<span class="dm-chip">{int(total_ms)} ms</span>'
         '</div>'
     )

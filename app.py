@@ -76,7 +76,7 @@ STARTER_PROMPTS = [
     "Identify important terms, constraints, or caveats mentioned.",
 ]
 
-DAG_HEIGHT = 248
+DAG_HEIGHT = 160
 
 load_dotenv()
 
@@ -101,7 +101,7 @@ def init_session_state() -> None:
     st.session_state.setdefault("doc_manifest", [])
     st.session_state.setdefault("chunk_records", [])
     st.session_state.setdefault("vector_store", None)
-    st.session_state.setdefault("studio_mode", "Multi-Agent Studio")
+    st.session_state.setdefault("studio_mode", "Studio")
     st.session_state.setdefault("demo_mode", False)
     st.session_state.setdefault("active_query", "")
     st.session_state.setdefault("chunk_size", CHUNK_SIZE)
@@ -125,7 +125,7 @@ def init_session_state() -> None:
 
 def configure_page() -> None:
     st.set_page_config(
-        page_title="DocMind Studio — RAG & Multi-Agent Workbench",
+        page_title="DocMind — Document Intelligence",
         layout="wide",
         initial_sidebar_state="expanded",
     )
@@ -171,7 +171,7 @@ def _apply_orchestration_result(
         trace_log.append(
             {
                 "agent": step.label,
-                "color": agents.AGENT_COLORS.get(step.agent, "#22D3EE"),
+                "color": agents.AGENT_COLORS.get(step.agent, "#5e6ad2"),
                 "time": now_ts,
                 "duration_ms": step.duration_ms,
                 "summary": step.summary,
@@ -181,7 +181,7 @@ def _apply_orchestration_result(
         trace_log.append(
             {
                 "agent": f"{h.from_agent} → {h.to_agent}",
-                "color": agents.AGENT_COLORS.get(h.from_agent, "#818CF8"),
+                "color": agents.AGENT_COLORS.get(h.from_agent, "#8a8f98"),
                 "time": now_ts,
                 "summary": h.summary,
             }
@@ -262,7 +262,7 @@ def launch_demo_workspace(replay_id: str = "revise_loop", animate: bool = False)
         )
 
     st.session_state.demo_mode = True
-    st.session_state.studio_mode = "Multi-Agent Studio"
+    st.session_state.studio_mode = "Studio"
     st.session_state.vector_store = None
     st.session_state.doc_details = docs_meta
     st.session_state.chunk_records = chunks
@@ -323,9 +323,32 @@ def run_demo_replay(replay_id: str) -> None:
 
 
 def handle_sidebar() -> tuple[str, str | None]:
-    st.sidebar.markdown(ui_theme.render_sidebar_brand(), unsafe_allow_html=True)
+    _render_html(ui_theme.render_sidebar_brand(), target=st.sidebar)
 
-    st.sidebar.caption("API CONNECTION")
+    # NotebookLM-style Sources Panel
+    _render_html('<div class="dm-sidebar-section">Sources</div>', target=st.sidebar)
+    uploaded_files = st.sidebar.file_uploader(
+        "Upload PDF, Markdown, or text",
+        type=["pdf", "txt", "md"],
+        accept_multiple_files=True,
+        key="sidebar_uploader",
+        label_visibility="collapsed",
+    )
+
+    stats = st.session_state.index_stats
+    if st.session_state.doc_details:
+        _render_html(ui_theme.render_sidebar_sources(st.session_state.doc_details), target=st.sidebar)
+        if st.session_state.demo_mode:
+            if st.sidebar.button("Replay sample run", key="sb_replay_btn", use_container_width=True):
+                launch_demo_workspace("revise_loop", animate=True)
+                st.rerun()
+    else:
+        if st.sidebar.button("Load sample documents", key="sb_load_demo", use_container_width=True):
+            launch_demo_workspace("revise_loop", animate=True)
+            st.rerun()
+
+    # API & Model
+    _render_html('<div class="dm-sidebar-section">Model &amp; Key</div>', target=st.sidebar)
     env_key = os.getenv("GOOGLE_API_KEY", "")
     default_key = st.session_state.get(
         "api_key", "" if env_key == PLACEHOLDER_KEY else env_key
@@ -334,14 +357,14 @@ def handle_sidebar() -> tuple[str, str | None]:
         "Gemini API Key",
         type="password",
         placeholder="AIza...",
-        help="Optional for the sample workspace. Stored only in your current session.",
+        help="Optional for sample documents. Stored only in your current session.",
         value=default_key,
     )
 
     level, message = rag_utils.validate_api_key(api_key)
     if level == "ok":
         st.session_state.api_key = api_key.strip()
-        st.sidebar.caption(f"● {message}")
+        st.sidebar.caption(message)
     elif level == "warn":
         st.session_state.api_key = api_key.strip()
         st.sidebar.warning(message)
@@ -362,7 +385,17 @@ def handle_sidebar() -> tuple[str, str | None]:
     )
     st.session_state.model = selected_model
 
-    with st.sidebar.expander("Retrieval Settings", expanded=False):
+    if uploaded_files:
+        if st.sidebar.button(
+            f"Index {len(uploaded_files)} file(s)",
+            type="primary",
+            disabled=not bool(st.session_state.get("api_key")),
+            use_container_width=True,
+            key="sb_index_btn",
+        ):
+            index_uploaded_files(uploaded_files)
+
+    with st.sidebar.expander("Retrieval settings", expanded=False):
         st.session_state.search_mode = st.selectbox(
             "Search Strategy",
             ["Diverse (MMR)", "Similarity"],
@@ -397,71 +430,71 @@ def handle_sidebar() -> tuple[str, str | None]:
         if active_cfg and active_cfg != cur_cfg:
             st.caption("Re-index to apply chunk size/overlap changes.")
 
-    stats = st.session_state.index_stats
     if stats:
-        mode_tag = "SAMPLE" if st.session_state.demo_mode else "LIVE"
         st.sidebar.divider()
-        st.sidebar.caption(
-            f"{mode_tag} CORPUS · {len(stats['files'])} file(s) · {stats['chunks']} chunks"
-        )
-
-    st.sidebar.divider()
-    col1, col2 = st.sidebar.columns(2)
-    with col1:
-        if st.button("Clear Chat", use_container_width=True):
-            st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
-            st.session_state.sources_by_msg = {}
-            st.session_state.follow_ups = []
-            st.session_state.active_citation = None
-            st.session_state.active_query = ""
-            st.session_state.agent_trace_log = []
-            st.session_state.agent_runs_by_msg = {}
-            st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
-            st.session_state.agent_pipeline_status = "READY"
-            st.session_state.agent_pipeline_elapsed_ms = None
-            st.session_state.agent_pipeline_revisions = 0
-            st.session_state.latest_agent_result = None
-            st.rerun()
-    with col2:
-        if st.button("Reset Docs", use_container_width=True):
-            reset_session_docs()
-            st.rerun()
+        col1, col2 = st.sidebar.columns(2)
+        with col1:
+            if st.button("Clear chat", use_container_width=True):
+                st.session_state.messages = [SystemMessage(content=DEFAULT_SYSTEM_MESSAGE)]
+                st.session_state.sources_by_msg = {}
+                st.session_state.follow_ups = []
+                st.session_state.active_citation = None
+                st.session_state.active_query = ""
+                st.session_state.agent_trace_log = []
+                st.session_state.agent_runs_by_msg = {}
+                st.session_state.agent_pipeline_state = ui_theme.default_pipeline_state()
+                st.session_state.agent_pipeline_status = "READY"
+                st.session_state.agent_pipeline_elapsed_ms = None
+                st.session_state.agent_pipeline_revisions = 0
+                st.session_state.latest_agent_result = None
+                st.rerun()
+        with col2:
+            if st.button("Reset docs", use_container_width=True):
+                reset_session_docs()
+                st.rerun()
 
     message_count = len(st.session_state.messages) - 1
     if message_count > 0:
-        st.sidebar.download_button(
-            "Export Chat (.md)",
-            rag_utils.export_chat_markdown(
-                st.session_state.messages,
-                st.session_state.sources_by_msg,
-                model_name=selected_model,
-                index_stats=stats,
-            ),
-            f"docmind_chat_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
-            "text/markdown",
-            use_container_width=True,
-        )
-        st.sidebar.download_button(
-            "Export Session (.json)",
-            rag_utils.export_session_json(
-                st.session_state.messages,
-                st.session_state.sources_by_msg,
-                list(st.session_state.agent_runs_by_msg.values()),
-            ),
-            f"docmind_session_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
-            "application/json",
-            use_container_width=True,
-        )
-    if st.session_state.latest_agent_result is not None:
-        st.sidebar.download_button(
-            "Export Research Brief (.md)",
-            agents.export_brief_markdown(st.session_state.latest_agent_result),
-            f"docmind_brief_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
-            "text/markdown",
-            use_container_width=True,
-        )
+        with st.sidebar.expander("Export", expanded=False):
+            st.download_button(
+                "Chat (.md)",
+                rag_utils.export_chat_markdown(
+                    st.session_state.messages,
+                    st.session_state.sources_by_msg,
+                    model_name=selected_model,
+                    index_stats=stats,
+                ),
+                f"docmind_chat_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
+                "text/markdown",
+                use_container_width=True,
+            )
+            st.download_button(
+                "Session (.json)",
+                rag_utils.export_session_json(
+                    st.session_state.messages,
+                    st.session_state.sources_by_msg,
+                    list(st.session_state.agent_runs_by_msg.values()),
+                ),
+                f"docmind_session_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                "application/json",
+                use_container_width=True,
+            )
+            if st.session_state.latest_agent_result is not None:
+                st.download_button(
+                    "Research brief (.md)",
+                    agents.export_brief_markdown(st.session_state.latest_agent_result),
+                    f"docmind_brief_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
+                    "text/markdown",
+                    use_container_width=True,
+                )
 
-    st.sidebar.markdown(ui_theme.render_sidebar_links(), unsafe_allow_html=True)
+    model_label = "Sample mode" if st.session_state.demo_mode else html.escape(str(selected_model))
+    _render_html(
+        f'<div style="font-family:var(--dm-font-mono);font-size:0.64rem;color:var(--dm-text-muted);'
+        f'margin-top:10px;padding-top:8px;border-top:1px solid var(--dm-border);">{model_label}</div>',
+        target=st.sidebar,
+    )
+    _render_html(ui_theme.render_sidebar_links(), target=st.sidebar)
     return selected_model, (st.session_state.get("api_key") or None)
 
 
@@ -993,7 +1026,7 @@ def run_multi_agent_turn(
             st.session_state.agent_trace_log.append(
                 {
                     "agent": step.label,
-                    "color": agents.AGENT_COLORS.get(step.agent, "#22D3EE"),
+                    "color": agents.AGENT_COLORS.get(step.agent, "#5e6ad2"),
                     "time": now_ts,
                     "duration_ms": step.duration_ms,
                     "summary": step.summary,
@@ -1005,7 +1038,7 @@ def run_multi_agent_turn(
             st.session_state.agent_trace_log.append(
                 {
                     "agent": f"{h.from_agent} → {h.to_agent}",
-                    "color": agents.AGENT_COLORS.get(h.from_agent, "#818CF8"),
+                    "color": agents.AGENT_COLORS.get(h.from_agent, "#8a8f98"),
                     "time": now_ts,
                     "summary": h.summary,
                 }
@@ -1084,14 +1117,14 @@ def render_knowledge_base_tab() -> None:
     if not doc_details:
         _render_html(
             ui_theme.render_empty_state(
-                "Your Knowledge Base is empty",
-                "Open the sample workspace to browse indexed chunks, token distributions, and analytics—or upload PDF, Markdown, and TXT files above.",
+                "No documents indexed",
+                "Upload PDF, Markdown, or text files from the Sources panel on the left, or load the sample documents to explore chunks and analytics.",
                 badge="KNOWLEDGE BASE",
             )
         )
-        b_col1, b_col2, b_col3 = st.columns([1.2, 1.4, 1.2])
+        b_col1, b_col2, b_col3 = st.columns([1.4, 1.2, 1.4])
         with b_col2:
-            if st.button("Try Sample Workspace", type="primary", key="kb_launch_demo", use_container_width=True):
+            if st.button("Load sample documents", key="kb_launch_demo", use_container_width=True):
                 launch_demo_workspace("revise_loop", animate=False)
                 st.rerun()
         return
@@ -1156,7 +1189,7 @@ def render_knowledge_base_tab() -> None:
                     "Type:N",
                     scale=alt.Scale(
                         domain=["PDF", "MD", "TXT"],
-                        range=["#22D3EE", "#A78BFA", "#34D399"],
+                        range=["#5e6ad2", "#8a8f98", "#505662"],
                     ),
                     legend=None,
                 ),
@@ -1165,10 +1198,10 @@ def render_knowledge_base_tab() -> None:
             .properties(height=max(160, len(df) * 44))
             .configure(background="transparent")
             .configure_axis(
-                labelColor="#B4C0D2",
-                titleColor="#8899AE",
-                gridColor="rgba(148,163,184,0.12)",
-                domainColor="rgba(148,163,184,0.22)",
+                labelColor="#8a8f98",
+                titleColor="#62666d",
+                gridColor="rgba(255,255,255,0.06)",
+                domainColor="rgba(255,255,255,0.12)",
             )
             .configure_view(strokeWidth=0)
         )
@@ -1198,7 +1231,7 @@ def render_knowledge_base_tab() -> None:
                         "Type:N",
                         scale=alt.Scale(
                             domain=["PDF", "MD", "TXT"],
-                            range=["#22D3EE", "#A78BFA", "#34D399"],
+                            range=["#5e6ad2", "#8a8f98", "#505662"],
                         ),
                         legend=None,
                     ),
@@ -1207,10 +1240,10 @@ def render_knowledge_base_tab() -> None:
                 .properties(height=max(160, len(df) * 44))
                 .configure(background="transparent")
                 .configure_axis(
-                    labelColor="#B4C0D2",
-                    titleColor="#8899AE",
-                    gridColor="rgba(148,163,184,0.12)",
-                    domainColor="rgba(148,163,184,0.22)",
+                    labelColor="#8a8f98",
+                    titleColor="#62666d",
+                    gridColor="rgba(255,255,255,0.06)",
+                    domainColor="rgba(255,255,255,0.12)",
                 )
                 .configure_view(strokeWidth=0)
             )
@@ -1261,105 +1294,63 @@ def main() -> None:
 
     stats = st.session_state.index_stats
     demo_mode = bool(st.session_state.demo_mode)
-    _render_html(
-        ui_theme.render_header(
-            indexed=bool(stats),
-            file_count=len(stats["files"]) if stats else 0,
-            demo_mode=demo_mode,
-        )
-    )
 
-    # Top Command Bar (compact popover upload, mode switch, instant demo controls)
-    cmd_mode, cmd_upload, cmd_demo, cmd_meta = st.columns([1.65, 1.05, 1.05, 1.25], vertical_alignment="center")
-    with cmd_mode:
+    # Ultra-slim single-row top bar: wordmark left, segmented mode toggle right
+    nav_left, nav_right = st.columns([1.2, 1.0], vertical_alignment="center")
+    with nav_left:
+        _render_html(
+            ui_theme.render_header(
+                indexed=bool(stats),
+                file_count=len(stats["files"]) if stats else 0,
+                demo_mode=demo_mode,
+            )
+        )
+    with nav_right:
+        mode_options = ["Studio", "Quick Q&A", "Knowledge Base"]
+        current_mode = st.session_state.studio_mode
+        if current_mode not in mode_options:
+            current_mode = "Studio"
         if hasattr(st, "segmented_control"):
             mode = st.segmented_control(
-                "Workspace Mode",
-                ["Multi-Agent Studio", "Quick Q&A"],
-                default=st.session_state.studio_mode,
+                "View",
+                mode_options,
+                default=current_mode,
                 label_visibility="collapsed",
+                key="topbar_mode_toggle",
             )
         else:
             mode = st.radio(
-                "Workspace Mode",
-                ["Multi-Agent Studio", "Quick Q&A"],
-                index=0 if st.session_state.studio_mode == "Multi-Agent Studio" else 1,
+                "View",
+                mode_options,
+                index=mode_options.index(current_mode),
                 horizontal=True,
                 label_visibility="collapsed",
+                key="topbar_mode_toggle",
             )
         if mode:
             st.session_state.studio_mode = mode
-    with cmd_upload:
-        upload_label = f"Corpus ({len(stats['files'])})" if stats else "Upload Docs"
-        container_ctx = (
-            st.popover(upload_label, use_container_width=True)
-            if hasattr(st, "popover")
-            else st.expander(upload_label, expanded=False)
-        )
-        with container_ctx:
-            uploaded_files = st.file_uploader(
-                "Upload PDF, Markdown, or text files",
-                type=["pdf", "txt", "md"],
-                accept_multiple_files=True,
-                key="popover_uploader",
-            )
-            if not user_api_key:
-                st.caption("Add a Gemini API key in the sidebar to index your own files.")
-            if st.button(
-                "Index Documents",
-                type="primary",
-                disabled=(not uploaded_files or not user_api_key),
-                use_container_width=True,
-            ):
-                index_uploaded_files(uploaded_files)
-    with cmd_demo:
-        if demo_mode:
-            if st.button("Replay Example", key="cmd_replay_btn", use_container_width=True):
-                launch_demo_workspace("revise_loop", animate=True)
-                st.rerun()
-        else:
-            if st.button("Sample Workspace", type="primary", key="cmd_demo_btn", use_container_width=True):
-                launch_demo_workspace("revise_loop", animate=True)
-                st.rerun()
-    with cmd_meta:
-        model_badge = "SAMPLE MODE" if demo_mode else html.escape(str(selected_model))
-        _render_html(
-            f'<div style="text-align:right;font-family:var(--dm-font-mono);font-size:0.68rem;'
-            f'color:var(--dm-text-muted);padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
-            f'{model_badge}</div>'
-        )
 
-    is_agent_mode = st.session_state.studio_mode == "Multi-Agent Studio"
+    _render_html('<div class="dm-topbar-divider"></div>')
 
-    # Surface zero-key Demo Hero above the fold when no corpus is loaded yet
-    if not stats:
-        hero_left, hero_right = st.columns([2.2, 1.0], gap="medium", vertical_alignment="center")
-        with hero_left:
-            _render_html(ui_theme.render_demo_hero())
-        with hero_right:
-            if st.button("Try Sample Workspace", type="primary", key="hero_launch_demo", use_container_width=True):
-                launch_demo_workspace("revise_loop", animate=True)
-                st.rerun()
-            if st.button("See Example Answer", key="hero_pass_demo", use_container_width=True):
-                launch_demo_workspace("fastapi_pass", animate=False)
-                st.rerun()
-    else:
-        _render_html(
-            ui_theme.render_kpi_strip(
-                files=len(stats["files"]),
-                sections=stats["pages"],
-                chunks=stats["chunks"],
-                top_k=int(st.session_state.retriever_k),
-            )
-        )
-
-    tab_workspace, tab_kb = st.tabs(["Workspace", "Knowledge Base"])
-
-    with tab_kb:
-        render_knowledge_base_tab()
+    active_mode = st.session_state.studio_mode
+    is_agent_mode = active_mode == "Studio"
+    is_kb_mode = active_mode == "Knowledge Base"
 
     pipeline_slot = None
-    with tab_workspace:
+
+    if is_kb_mode:
+        render_knowledge_base_tab()
+    else:
+        if stats:
+            _render_html(
+                ui_theme.render_kpi_strip(
+                    files=len(stats["files"]),
+                    sections=stats["pages"],
+                    chunks=stats["chunks"],
+                    top_k=int(st.session_state.retriever_k),
+                )
+            )
+
         manifest_errors = [m for m in st.session_state.doc_manifest if m.get("status") == "error"]
         for err in manifest_errors:
             _render_html(
@@ -1369,46 +1360,40 @@ def main() -> None:
                 )
             )
 
-        if is_agent_mode:
-            pipeline_slot = st.empty()
-            with pipeline_slot:
-                components.html(
-                    ui_theme.render_agent_dag_html(
-                        st.session_state.agent_pipeline_state,
-                        st.session_state.agent_pipeline_status,
-                        st.session_state.agent_pipeline_elapsed_ms,
-                        revisions_used=int(st.session_state.agent_pipeline_revisions),
-                    ),
-                    height=DAG_HEIGHT,
-                    scrolling=False,
-                )
-
-        # Split-Pane Studio: Synthesis Stream (left) | Tabbed Live Inspector (right)
-        chat_col, side_col = st.columns([1.85, 1.15] if is_agent_mode else [2.1, 1.05], gap="medium")
+        # Clean 2-column split: Conversation + pipeline strip (left/center) | Evidence & Trace inspector (right)
+        chat_col, side_col = st.columns([1.85, 1.15] if is_agent_mode else [2.05, 1.05], gap="large")
 
         with side_col:
-            insp_evidence, insp_trace = st.tabs(["Evidence", "Agent Trace"])
+            insp_evidence, insp_trace = st.tabs(["Evidence", "Trace"])
             with insp_evidence:
                 render_citation_inspector()
             with insp_trace:
                 _render_html(ui_theme.render_activity_feed(st.session_state.agent_trace_log))
 
         with chat_col:
-            display_chat_messages(show_agent_meta=is_agent_mode)
+            if is_agent_mode:
+                pipeline_slot = st.empty()
+                with pipeline_slot:
+                    components.html(
+                        ui_theme.render_agent_dag_html(
+                            st.session_state.agent_pipeline_state,
+                            st.session_state.agent_pipeline_status,
+                            st.session_state.agent_pipeline_elapsed_ms,
+                            revisions_used=int(st.session_state.agent_pipeline_revisions),
+                        ),
+                        height=DAG_HEIGHT,
+                        scrolling=False,
+                    )
 
             if not stats:
-                c1, c2, c3 = st.columns(3)
-                with c1:
-                    _render_html(ui_theme.render_metric_card("Vector Search", "FAISS + MMR", "Diverse relevance ranking"))
-                with c2:
-                    _render_html(ui_theme.render_metric_card("Citations", "Grounded [Sx]", "Click chips to highlight text"))
-                with c3:
-                    _render_html(ui_theme.render_metric_card("Multi-Agent Review", "5-Stage Pipeline", "Plan, retrieve, draft, verify, polish"))
+                _render_html(ui_theme.render_welcome_state())
+
+            display_chat_messages(show_agent_meta=is_agent_mode)
 
             triggered_prompt = None
             if demo_mode:
                 bundle = _get_demo_bundle()
-                st.caption("SAMPLE SCENARIOS")
+                st.caption("Sample scenarios")
                 r_cols = st.columns(len(bundle["replays"]))
                 for r_idx, replay in enumerate(bundle["replays"]):
                     if r_cols[r_idx].button(
@@ -1420,14 +1405,14 @@ def main() -> None:
                         st.rerun()
 
             if stats and not demo_mode and len(st.session_state.messages) == 1 and user_api_key:
-                st.caption("Smart starter prompts")
+                st.caption("Suggested prompts")
                 p_cols = st.columns(2)
                 for idx, starter in enumerate(STARTER_PROMPTS):
                     if p_cols[idx % 2].button(starter, key=f"starter_{idx}", use_container_width=True):
                         triggered_prompt = starter
 
             if st.session_state.follow_ups and not demo_mode and len(st.session_state.messages) > 1 and user_api_key:
-                st.caption("Follow-up questions")
+                st.caption("Follow-ups")
                 f_cols = st.columns(len(st.session_state.follow_ups))
                 for f_idx, fup in enumerate(st.session_state.follow_ups):
                     if f_cols[f_idx].button(
@@ -1443,21 +1428,24 @@ def main() -> None:
                 else:
                     run_quick_qa_turn(triggered_prompt, selected_model, user_api_key)
 
-    # Bottom-pinned composer at ROOT level (fixes mid-page floating st.chat_input!)
+    # Bottom-pinned composer cleanly at root level (zero overlap)
     can_chat_live = bool(user_api_key and stats and not demo_mode)
     if demo_mode and not user_api_key:
-        composer_placeholder = "Sample workspace active — add a Gemini API key in the sidebar and upload documents to ask live questions"
+        composer_placeholder = "Sample workspace active — add a Gemini API key and upload sources on the left to ask live questions"
     elif is_agent_mode:
-        composer_placeholder = "Run multi-agent analysis over your documents..."
+        composer_placeholder = "Ask DocMind to analyze your sources..."
     else:
-        composer_placeholder = "Ask your documents anything..."
+        composer_placeholder = "Ask your sources anything..."
 
     user_prompt = st.chat_input(
         composer_placeholder,
         disabled=not can_chat_live,
     )
     if user_prompt and user_prompt.strip() and can_chat_live:
-        if is_agent_mode and pipeline_slot is not None:
+        if is_kb_mode:
+            st.session_state.studio_mode = "Studio"
+            run_quick_qa_turn(user_prompt.strip(), selected_model, user_api_key)
+        elif is_agent_mode and pipeline_slot is not None:
             run_multi_agent_turn(user_prompt.strip(), selected_model, user_api_key, pipeline_slot)
         else:
             run_quick_qa_turn(user_prompt.strip(), selected_model, user_api_key)
