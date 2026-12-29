@@ -1,7 +1,14 @@
 import asyncio
 from datetime import datetime
+import importlib
 import os
+from pathlib import Path
+import sys
 import tempfile
+
+_APP_DIR = str(Path(__file__).resolve().parent)
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
 
 from dotenv import load_dotenv
 from langchain.text_splitter import RecursiveCharacterTextSplitter
@@ -13,17 +20,18 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 import streamlit as st
 
-from rag_utils import (
-    AVAILABLE_MODELS,
-    DEFAULT_EMBEDDING_MODEL,
-    PLACEHOLDER_KEY,
-    build_contextual_query,
-    classify_error_message,
-    export_chat_history,
-    extract_source_snippets,
-    format_docs,
-    validate_api_key,
-)
+import rag_utils
+
+rag_utils = importlib.reload(rag_utils)
+AVAILABLE_MODELS = rag_utils.AVAILABLE_MODELS
+DEFAULT_EMBEDDING_MODEL = rag_utils.DEFAULT_EMBEDDING_MODEL
+PLACEHOLDER_KEY = rag_utils.PLACEHOLDER_KEY
+build_contextual_query = rag_utils.build_contextual_query
+classify_error_message = rag_utils.classify_error_message
+export_chat_history = rag_utils.export_chat_history
+extract_source_snippets = rag_utils.extract_source_snippets
+format_docs = rag_utils.format_docs
+validate_api_key = rag_utils.validate_api_key
 
 
 CHUNK_SIZE = 1000
