@@ -10,7 +10,7 @@ export interface ProviderSpec {
   id: string;
   label: string;
   short_label: string;
-  auth_type: 'api_key' | 'local';
+  auth_type: 'api_key' | 'local' | 'custom';
   free_tier: boolean;
   key_prefix_hint: string;
   default_base_url: string | null;

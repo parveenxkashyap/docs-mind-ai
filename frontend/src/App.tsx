@@ -4,12 +4,12 @@ import {
   fetchProviders,
   fetchSourceChunks,
   fetchSources,
-  loadSampleWorkspace,
   sendChatQuery,
   toggleSourceActive,
   uploadSourceFiles,
 } from './api/client';
 import { DEFAULT_PROVIDERS } from './api/standalone';
+import { AddSourcesModal } from './components/AddSourcesModal';
 import { ApiKeyModal } from './components/ApiKeyModal';
 import { SourcesPanel } from './components/SourcesPanel';
 import { SourceViewerDrawer } from './components/SourceViewerDrawer';
@@ -34,8 +34,12 @@ export default function App() {
   const [modelId, setModelId] = useState<string>('gemini-2.5-flash');
   const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
   const [ollamaUrl, setOllamaUrl] = useState<string>('http://localhost:11434');
+  const [customBaseUrl, setCustomBaseUrl] = useState<string>('');
+  const [customModel, setCustomModel] = useState<string>('');
   const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [keyModalProvider, setKeyModalProvider] = useState<string>('gemini');
+  const [keyModalNotice, setKeyModalNotice] = useState<string | null>(null);
+  const [addSourcesOpen, setAddSourcesOpen] = useState(false);
 
   const [sources, setSources] = useState<SourceDoc[]>([]);
   const [totalChunks, setTotalChunks] = useState(0);
@@ -75,16 +79,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const isProviderReady = useCallback(
+    (pid: string) => {
+      const spec = providers.find((p) => p.id === pid);
+      if (spec?.auth_type === 'local' || pid === 'ollama') return true;
+      if (spec?.auth_type === 'custom' || pid === 'custom') {
+        return Boolean(customBaseUrl.trim() && customModel.trim());
+      }
+      return Boolean(apiKeys[pid]?.trim());
+    },
+    [providers, apiKeys, customBaseUrl, customModel]
+  );
+
   const applySources = (res: { sources: SourceDoc[]; total_chunks: number; active_count: number }) => {
     setSources(res.sources);
     setTotalChunks(res.total_chunks);
     setActiveCount(res.active_count);
   };
-
-  const handleLoadSample = useCallback(async () => {
-    const res = await loadSampleWorkspace();
-    applySources(res);
-  }, []);
 
   const handleUpload = useCallback(async (files: File[]) => {
     setUploading(true);
@@ -103,6 +114,19 @@ export default function App() {
       setUploading(false);
     }
   }, []);
+
+  const handleAddPastedText = useCallback(
+    async (title: string, text: string) => {
+      const slug = title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 40) || 'notes';
+      const file = new File([text], `${slug}.md`, { type: 'text/markdown' });
+      await handleUpload([file]);
+    },
+    [handleUpload]
+  );
 
   const handleToggleSource = useCallback(async (hash: string, active: boolean) => {
     const res = await toggleSourceActive(hash, active);
@@ -156,10 +180,30 @@ export default function App() {
     []
   );
 
+  const openKeyModal = useCallback(
+    (pid?: string, notice?: string | null) => {
+      setKeyModalProvider(pid ?? providerId);
+      setKeyModalNotice(notice ?? null);
+      setKeyModalOpen(true);
+    },
+    [providerId]
+  );
+
   const handleSend = useCallback(
     async (questionOverride?: string) => {
       const question = (questionOverride ?? input).trim();
       if (!question || loading) return;
+
+      if (!isProviderReady(providerId)) {
+        const spec = providers.find((p) => p.id === providerId);
+        const msg =
+          providerId === 'custom'
+            ? 'Enter a Base URL and Model ID to connect your Custom OpenAI-compatible endpoint.'
+            : `Add your ${spec?.label ?? 'model'} API key to send messages, or switch to Ollama for local chat.`;
+        openKeyModal(providerId, msg);
+        return;
+      }
+
       if (!questionOverride) setInput('');
 
       const userMsg: ChatMessage = {
@@ -172,13 +216,20 @@ export default function App() {
       setLoading(true);
 
       try {
+        const activeModel = providerId === 'custom' ? customModel.trim() : modelId;
+        const activeBaseUrl =
+          providerId === 'ollama'
+            ? ollamaUrl
+            : providerId === 'custom'
+              ? customBaseUrl.trim()
+              : undefined;
         const res = await sendChatQuery({
           question,
           mode,
           provider: providerId,
-          model: modelId,
+          model: activeModel,
           apiKey: apiKeys[providerId],
-          baseUrl: providerId === 'ollama' ? ollamaUrl : undefined,
+          baseUrl: activeBaseUrl,
         });
         const assistantMsg: ChatMessage = {
           id: makeId(),
@@ -205,7 +256,20 @@ export default function App() {
         setLoading(false);
       }
     },
-    [input, loading, mode, providerId, modelId, apiKeys, ollamaUrl]
+    [
+      input,
+      loading,
+      isProviderReady,
+      providerId,
+      providers,
+      openKeyModal,
+      mode,
+      modelId,
+      customModel,
+      customBaseUrl,
+      apiKeys,
+      ollamaUrl,
+    ]
   );
 
   const handleNewChat = useCallback(() => {
@@ -233,22 +297,20 @@ export default function App() {
         providers={providers}
         providerId={providerId}
         modelId={modelId}
-        hasKey={(pid) => Boolean(apiKeys[pid])}
+        customModel={customModel}
+        isReady={isProviderReady}
         onSelectProvider={(pid, mid) => {
           setProviderId(pid);
           setModelId(mid);
         }}
-        onOpenKeys={(pid) => {
-          setKeyModalProvider(pid ?? providerId);
-          setKeyModalOpen(true);
-        }}
+        onOpenKeys={(pid) => openKeyModal(pid)}
         onToggleSidebar={handleToggleSidebar}
         onNewChat={handleNewChat}
         activeCount={activeCount}
       />
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {sidebarOpen && (
+        {(sidebarOpen || mobileSidebarOpen) && (
           <SourcesPanel
             sources={sources}
             totalChunks={totalChunks}
@@ -259,28 +321,7 @@ export default function App() {
               setUploadErrors((prev) => prev.filter((_, i) => i !== idx))
             }
             onUpload={handleUpload}
-            onLoadSample={handleLoadSample}
-            onToggleSource={handleToggleSource}
-            onToggleAll={handleToggleAll}
-            onDeleteSource={handleDeleteSource}
-            onOpenDocument={handleOpenDocument}
-            mobileOpen={mobileSidebarOpen}
-            onCloseMobile={() => setMobileSidebarOpen(false)}
-          />
-        )}
-
-        {!sidebarOpen && mobileSidebarOpen && (
-          <SourcesPanel
-            sources={sources}
-            totalChunks={totalChunks}
-            activeCount={activeCount}
-            uploading={uploading}
-            uploadErrors={uploadErrors}
-            onDismissError={(idx) =>
-              setUploadErrors((prev) => prev.filter((_, i) => i !== idx))
-            }
-            onUpload={handleUpload}
-            onLoadSample={handleLoadSample}
+            onOpenAddSources={() => setAddSourcesOpen(true)}
             onToggleSource={handleToggleSource}
             onToggleAll={handleToggleAll}
             onDeleteSource={handleDeleteSource}
@@ -300,11 +341,8 @@ export default function App() {
           onModeChange={setMode}
           loading={loading}
           onSend={handleSend}
-          onLoadSample={handleLoadSample}
-          onOpenKeys={() => {
-            setKeyModalProvider(providerId);
-            setKeyModalOpen(true);
-          }}
+          onOpenAddSources={() => setAddSourcesOpen(true)}
+          onOpenKeys={() => openKeyModal(providerId)}
           activeCitation={activeCitation}
           onCitationClick={handleCitationClick}
         />
@@ -320,12 +358,23 @@ export default function App() {
         />
       </div>
 
+      <AddSourcesModal
+        open={addSourcesOpen}
+        uploading={uploading}
+        onUploadFiles={handleUpload}
+        onAddPastedText={handleAddPastedText}
+        onClose={() => setAddSourcesOpen(false)}
+      />
+
       <ApiKeyModal
         open={keyModalOpen}
         providers={providers}
         initialProviderId={keyModalProvider}
         apiKeys={apiKeys}
         ollamaUrl={ollamaUrl}
+        customBaseUrl={customBaseUrl}
+        customModel={customModel}
+        notice={keyModalNotice}
         onSaveKey={(pid, key) => setApiKeys((prev) => ({ ...prev, [pid]: key }))}
         onClearKey={(pid) =>
           setApiKeys((prev) => {
@@ -335,7 +384,24 @@ export default function App() {
           })
         }
         onSaveOllamaUrl={setOllamaUrl}
-        onClose={() => setKeyModalOpen(false)}
+        onSaveCustomConfig={({ baseUrl, model, apiKey }) => {
+          setCustomBaseUrl(baseUrl);
+          setCustomModel(model);
+          setApiKeys((prev) => {
+            const next = { ...prev };
+            if (apiKey) next.custom = apiKey;
+            else delete next.custom;
+            return next;
+          });
+          if (baseUrl && model) {
+            setProviderId('custom');
+            setModelId(model);
+          }
+        }}
+        onClose={() => {
+          setKeyModalOpen(false);
+          setKeyModalNotice(null);
+        }}
       />
     </div>
   );

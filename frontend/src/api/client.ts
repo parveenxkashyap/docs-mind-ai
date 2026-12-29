@@ -206,6 +206,14 @@ export async function validateProviderKey(params: {
         };
       }
     }
+    if (params.provider === 'custom') {
+      const root = (params.baseUrl || '').trim();
+      if (!root) return { ok: false, level: 'info', message: 'Enter an OpenAI-compatible Base URL (e.g. http://localhost:1234/v1).' };
+      if (!/^https?:\/\/.+/.test(root)) {
+        return { ok: false, level: 'error', message: 'Base URL must start with http:// or https://.' };
+      }
+      return { ok: true, level: 'ok', message: 'Custom endpoint saved for this session.' };
+    }
     if (params.provider === 'anthropic') {
       return {
         ok: true,

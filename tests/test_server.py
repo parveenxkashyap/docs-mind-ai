@@ -27,11 +27,12 @@ def test_health_and_providers(client):
     body = r.json()
     assert body["status"] == "ok"
     assert body["sample_available"] is True
-    assert len(body["providers"]) == 6
+    assert len(body["providers"]) == 7
 
     rp = client.get("/api/providers")
     assert rp.status_code == 200
-    assert len(rp.json()["providers"]) == 6
+    assert len(rp.json()["providers"]) == 7
+    assert any(p["id"] == "custom" for p in rp.json()["providers"])
 
 
 def test_sample_sources_toggle_chunks_and_chat(client):
@@ -98,6 +99,34 @@ def test_upload_markdown_and_reject_unsupported(client):
     assert body["added"][0]["name"] == "notes.md"
     assert len(body["errors"]) == 1
     assert "Unsupported format" in body["errors"][0]["error"]
+
+
+def test_chat_with_zero_sources(client, monkeypatch):
+    # Without key -> clean 400 telling user to connect a model
+    r_no_key = client.post("/api/chat", json={"question": "Hello!", "provider": "gemini"})
+    assert r_no_key.status_code == 400
+    assert "Connect an API key" in r_no_key.json()["detail"]
+
+    # With key / custom endpoint -> direct LLM chat with 0 citations
+    monkeypatch.setattr(
+        server.llm_providers,
+        "generate_text",
+        lambda **kwargs: "Direct reply from LLM.",
+    )
+    r_live = client.post(
+        "/api/chat",
+        json={
+            "question": "Hello!",
+            "provider": "custom",
+            "model": "deepseek-chat",
+            "base_url": "https://api.deepseek.com/v1",
+        },
+    )
+    assert r_live.status_code == 200
+    body = r_live.json()
+    assert body["answer"] == "Direct reply from LLM."
+    assert body["citations"] == []
+    assert body["used_llm"] is True
 
 
 def test_export_markdown(client):

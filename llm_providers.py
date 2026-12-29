@@ -7,6 +7,7 @@ Supports:
 - Ollama (local 100% free, http://localhost:11434)
 - OpenAI
 - Anthropic
+- Custom (OpenAI-compatible: LM Studio, vLLM, DeepSeek, Together, Mistral, etc.)
 
 Never mutates ``os.environ`` with user-supplied API keys. Uses only Python
 stdlib (``urllib.request``) so unit tests run with ``pytest`` alone.
@@ -187,6 +188,22 @@ PROVIDERS: dict[str, ProviderSpec] = {
         browser_note="Anthropic API blocks direct browser CORS requests; run the local FastAPI backend (`uvicorn server:app`) to use Anthropic keys.",
         docs_url="https://console.anthropic.com/settings/keys",
     ),
+    "custom": ProviderSpec(
+        id="custom",
+        label="Custom (OpenAI-Compatible)",
+        short_label="Custom",
+        auth_type="custom",
+        free_tier=False,
+        key_prefix_hint="Optional API key",
+        default_base_url="",
+        default_model="",
+        models=(
+            ModelOption("custom-model", "Custom model", free_tier=False),
+        ),
+        browser_direct=True,
+        browser_note="Connect any OpenAI-compatible endpoint (LM Studio, vLLM, DeepSeek, Together, Mistral, etc.).",
+        docs_url="",
+    ),
 }
 
 
@@ -281,6 +298,28 @@ def _normalize_base_url(base_url: str | None, fallback: str) -> str:
 
 
 def _require_api_key(spec: ProviderSpec, api_key: str | None) -> str:
+    if spec.id == "custom":
+        clean_base = (base_url or "").strip()
+        if not clean_base:
+            return {
+                "ok": False,
+                "level": "info",
+                "message": "Enter an OpenAI-compatible Base URL (e.g. http://localhost:1234/v1).",
+            }
+        try:
+            _normalize_base_url(clean_base, clean_base)
+        except LLMRequestError as exc:
+            return {
+                "ok": False,
+                "level": "error",
+                "message": str(exc),
+            }
+        return {
+            "ok": True,
+            "level": "ok",
+            "message": "Custom endpoint saved for this session.",
+        }
+
     key = (api_key or "").strip()
     if not key:
         raise LLMRequestError(f"Add your {spec.label} API key to run live queries.")
@@ -429,6 +468,31 @@ def generate_text(
         data = send(url, {"Content-Type": "application/json"}, payload, "POST", timeout)
         return _extract_ollama_text(data)
 
+    if spec.id == "custom":
+        clean_base = (base_url or "").strip()
+        if not clean_base:
+            raise LLMRequestError("Enter a Base URL for your Custom OpenAI-compatible endpoint.")
+        root = _normalize_base_url(clean_base, clean_base)
+        if not (model or "").strip():
+            raise LLMRequestError("Enter a Model ID for your Custom OpenAI-compatible endpoint.")
+        url = f"{root}/chat/completions"
+        messages = []
+        if system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        messages.append({"role": "user", "content": user_prompt})
+        headers = {"Content-Type": "application/json"}
+        clean_key = (api_key or "").strip()
+        if clean_key:
+            headers["Authorization"] = f"Bearer {clean_key}"
+        payload = {
+            "model": model.strip(),
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        data = send(url, headers, payload, "POST", timeout)
+        return _extract_openai_text(data)
+
     raise ValueError(f"Unsupported provider '{provider}'.")
 
 
@@ -485,6 +549,28 @@ def validate_provider_config(
                 "message": redact_secrets(str(exc)),
                 "models": [],
             }
+
+    if spec.id == "custom":
+        clean_base = (base_url or "").strip()
+        if not clean_base:
+            return {
+                "ok": False,
+                "level": "info",
+                "message": "Enter an OpenAI-compatible Base URL (e.g. http://localhost:1234/v1).",
+            }
+        try:
+            _normalize_base_url(clean_base, clean_base)
+        except LLMRequestError as exc:
+            return {
+                "ok": False,
+                "level": "error",
+                "message": str(exc),
+            }
+        return {
+            "ok": True,
+            "level": "ok",
+            "message": "Custom endpoint saved for this session.",
+        }
 
     key = (api_key or "").strip()
     if not key:

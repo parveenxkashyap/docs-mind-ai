@@ -6,7 +6,8 @@ interface TopBarProps {
   providers: ProviderSpec[];
   providerId: string;
   modelId: string;
-  hasKey: (providerId: string) => boolean;
+  customModel: string;
+  isReady: (providerId: string) => boolean;
   onSelectProvider: (providerId: string, modelId: string) => void;
   onOpenKeys: (providerId?: string) => void;
   onToggleSidebar: () => void;
@@ -18,7 +19,8 @@ export function TopBar({
   providers,
   providerId,
   modelId,
-  hasKey,
+  customModel,
+  isReady,
   onSelectProvider,
   onOpenKeys,
   onToggleSidebar,
@@ -77,7 +79,8 @@ export function TopBar({
           providers={providers}
           providerId={providerId}
           modelId={modelId}
-          hasKey={hasKey}
+          customModel={customModel}
+          isReady={isReady}
           onSelect={onSelectProvider}
           onOpenKeys={onOpenKeys}
         />

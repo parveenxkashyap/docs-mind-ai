@@ -9,9 +9,13 @@ interface ApiKeyModalProps {
   initialProviderId: string;
   apiKeys: Record<string, string>;
   ollamaUrl: string;
+  customBaseUrl: string;
+  customModel: string;
+  notice?: string | null;
   onSaveKey: (providerId: string, key: string) => void;
   onClearKey: (providerId: string) => void;
   onSaveOllamaUrl: (url: string) => void;
+  onSaveCustomConfig: (config: { baseUrl: string; model: string; apiKey: string }) => void;
   onClose: () => void;
 }
 
@@ -21,14 +25,20 @@ export function ApiKeyModal({
   initialProviderId,
   apiKeys,
   ollamaUrl,
+  customBaseUrl,
+  customModel,
+  notice,
   onSaveKey,
   onClearKey,
   onSaveOllamaUrl,
+  onSaveCustomConfig,
   onClose,
 }: ApiKeyModalProps) {
   const [selectedId, setSelectedId] = useState(initialProviderId);
   const [draftKey, setDraftKey] = useState('');
   const [draftUrl, setDraftUrl] = useState(ollamaUrl);
+  const [draftCustomBaseUrl, setDraftCustomBaseUrl] = useState(customBaseUrl);
+  const [draftCustomModel, setDraftCustomModel] = useState(customModel);
   const [showKey, setShowKey] = useState(false);
   const [status, setStatus] = useState<{ level: string; message: string } | null>(null);
   const [checking, setChecking] = useState(false);
@@ -38,10 +48,12 @@ export function ApiKeyModal({
       setSelectedId(initialProviderId);
       setDraftKey(apiKeys[initialProviderId] ?? '');
       setDraftUrl(ollamaUrl);
+      setDraftCustomBaseUrl(customBaseUrl);
+      setDraftCustomModel(customModel);
       setStatus(null);
       setShowKey(false);
     }
-  }, [open, initialProviderId, apiKeys, ollamaUrl]);
+  }, [open, initialProviderId, apiKeys, ollamaUrl, customBaseUrl, customModel]);
 
   useEffect(() => {
     if (!open) return;
@@ -71,6 +83,23 @@ export function ApiKeyModal({
         const res = await validateProviderKey({ provider: spec.id, baseUrl: cleanUrl });
         onSaveOllamaUrl(cleanUrl);
         setStatus({ level: res.level, message: res.message });
+      } else if (spec.auth_type === 'custom') {
+        const cleanUrl = draftCustomBaseUrl.trim();
+        const cleanModel = draftCustomModel.trim();
+        const cleanKey = draftKey.trim();
+        const res = await validateProviderKey({
+          provider: spec.id,
+          baseUrl: cleanUrl,
+          apiKey: cleanKey || undefined,
+        });
+        if (!cleanModel) {
+          setStatus({ level: 'error', message: 'Enter a Model ID (e.g. deepseek-chat, llama3.2).' });
+          return;
+        }
+        if (res.ok) {
+          onSaveCustomConfig({ baseUrl: cleanUrl, model: cleanModel, apiKey: cleanKey });
+        }
+        setStatus({ level: res.level, message: res.message });
       } else {
         const clean = draftKey.trim();
         const res = await validateProviderKey({ provider: spec.id, apiKey: clean });
@@ -83,6 +112,14 @@ export function ApiKeyModal({
   };
 
   const handleClear = () => {
+    if (spec.auth_type === 'custom') {
+      onSaveCustomConfig({ baseUrl: '', model: '', apiKey: '' });
+      setDraftCustomBaseUrl('');
+      setDraftCustomModel('');
+      setDraftKey('');
+      setStatus({ level: 'info', message: 'Custom endpoint cleared from session.' });
+      return;
+    }
     onClearKey(spec.id);
     setDraftKey('');
     setStatus({ level: 'info', message: `${spec.short_label} key cleared from session.` });
@@ -104,9 +141,9 @@ export function ApiKeyModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[420px] rounded-[8px] bg-[#161718] border border-[rgba(255,255,255,0.12)] popover-shadow overflow-hidden">
+      <div className="w-full max-w-[440px] rounded-[8px] bg-[#161718] border border-[rgba(255,255,255,0.12)] popover-shadow overflow-hidden">
         <div className="h-[48px] px-4 border-b border-[rgba(255,255,255,0.07)] flex items-center justify-between">
-          <h2 className="text-[13.5px] font-semibold text-[#f7f8f8]">API keys &amp; settings</h2>
+          <h2 className="text-[13.5px] font-semibold text-[#f7f8f8]">Connect a Model / API Key</h2>
           <button
             type="button"
             onClick={onClose}
@@ -118,7 +155,13 @@ export function ApiKeyModal({
         </div>
 
         <div className="p-4 space-y-4">
-          <div className="grid grid-cols-3 gap-1.5">
+          {notice && (
+            <p className="text-[12px] leading-[17px] text-[#f7f8f8] bg-[rgba(94,106,210,0.12)] border border-[rgba(94,106,210,0.35)] rounded-[6px] px-3 py-2">
+              {notice}
+            </p>
+          )}
+
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
             {providers.map((p) => {
               const active = p.id === spec.id;
               return (
@@ -151,8 +194,60 @@ export function ApiKeyModal({
                 className="w-full h-[36px] px-3 rounded-[6px] bg-[#0f1011] border border-[rgba(255,255,255,0.09)] focus:border-[rgba(94,106,210,0.45)] focus:outline-none text-[13px] font-mono text-[#f7f8f8] placeholder:text-[#62666d]"
               />
               <p className="text-[11.5px] text-[#62666d]">
-                100% free local inference. No API key required.
+                Local inference on your machine. No API key required.
               </p>
+            </div>
+          ) : spec.auth_type === 'custom' ? (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="block text-[12px] font-medium text-[#8a8f98]">
+                  Base URL
+                </label>
+                <input
+                  type="text"
+                  value={draftCustomBaseUrl}
+                  onChange={(e) => setDraftCustomBaseUrl(e.target.value)}
+                  placeholder="https://api.deepseek.com/v1 or http://localhost:1234/v1"
+                  className="w-full h-[36px] px-3 rounded-[6px] bg-[#0f1011] border border-[rgba(255,255,255,0.09)] focus:border-[rgba(94,106,210,0.45)] focus:outline-none text-[13px] font-mono text-[#f7f8f8] placeholder:text-[#62666d]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[12px] font-medium text-[#8a8f98]">
+                  Model ID
+                </label>
+                <input
+                  type="text"
+                  value={draftCustomModel}
+                  onChange={(e) => setDraftCustomModel(e.target.value)}
+                  placeholder="deepseek-chat, mistral-small-latest, llama-3.2..."
+                  className="w-full h-[36px] px-3 rounded-[6px] bg-[#0f1011] border border-[rgba(255,255,255,0.09)] focus:border-[rgba(94,106,210,0.45)] focus:outline-none text-[13px] font-mono text-[#f7f8f8] placeholder:text-[#62666d]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[12px] font-medium text-[#8a8f98]">
+                  API key (optional)
+                </label>
+                <div className="relative">
+                  <input
+                    type={showKey ? 'text' : 'password'}
+                    value={draftKey}
+                    onChange={(e) => setDraftKey(e.target.value)}
+                    placeholder="Leave blank for local servers like LM Studio / vLLM"
+                    autoComplete="off"
+                    className="w-full h-[36px] pl-3 pr-9 rounded-[6px] bg-[#0f1011] border border-[rgba(255,255,255,0.09)] focus:border-[rgba(94,106,210,0.45)] focus:outline-none text-[13px] font-mono text-[#f7f8f8] placeholder:text-[#62666d]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#62666d] hover:text-[#f7f8f8]"
+                    aria-label={showKey ? 'Hide key' : 'Show key'}
+                  >
+                    {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -184,13 +279,13 @@ export function ApiKeyModal({
           )}
 
           {spec.browser_note && (
-            <p className="text-[11.5px] text-[#c48a2d] leading-[17px]">{spec.browser_note}</p>
+            <p className="text-[11.5px] text-[#8a8f98] leading-[17px]">{spec.browser_note}</p>
           )}
 
           {status && <p className={`text-[12px] leading-[17px] ${statusColor}`}>{status.message}</p>}
 
           <div className="flex items-center justify-between pt-1">
-            {spec.auth_type === 'api_key' ? (
+            {spec.auth_type === 'api_key' || spec.auth_type === 'custom' ? (
               <button
                 type="button"
                 onClick={handleClear}

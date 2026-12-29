@@ -9,9 +9,9 @@ import pytest
 import llm_providers
 
 
-def test_list_providers_includes_all_six():
+def test_list_providers_includes_all_seven():
     ids = [p["id"] for p in llm_providers.list_providers()]
-    assert ids == ["gemini", "groq", "openrouter", "ollama", "openai", "anthropic"]
+    assert ids == ["gemini", "groq", "openrouter", "ollama", "openai", "anthropic", "custom"]
 
 
 def test_redact_secrets_masks_known_prefixes():
@@ -139,3 +139,46 @@ def test_validate_provider_config():
 def test_missing_api_key_raises_clean_error():
     with pytest.raises(llm_providers.LLMRequestError, match="API key"):
         llm_providers.generate_text(provider="openai", user_prompt="Hello")
+
+
+def test_generate_text_custom_openai_compatible():
+    captured = {}
+
+    def fake_transport(url, headers, payload, method, timeout):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["payload"] = payload
+        return {"choices": [{"message": {"content": "Custom endpoint reply"}}]}
+
+    out = llm_providers.generate_text(
+        provider="custom",
+        model="deepseek-chat",
+        system_prompt="Be concise.",
+        user_prompt="Hello",
+        base_url="https://api.deepseek.com/v1",
+        api_key="sk-custom-test-key",
+        transport=fake_transport,
+    )
+    assert out == "Custom endpoint reply"
+    assert captured["url"] == "https://api.deepseek.com/v1/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer sk-custom-test-key"
+    assert captured["payload"]["model"] == "deepseek-chat"
+
+    # Without API key (e.g., local LM Studio / vLLM)
+    captured.clear()
+    out_local = llm_providers.generate_text(
+        provider="custom",
+        model="local-model",
+        user_prompt="Hi local",
+        base_url="http://localhost:1234/v1/",
+        transport=fake_transport,
+    )
+    assert out_local == "Custom endpoint reply"
+    assert captured["url"] == "http://localhost:1234/v1/chat/completions"
+    assert "Authorization" not in captured["headers"]
+
+
+def test_validate_provider_config_custom():
+    assert llm_providers.validate_provider_config("custom", base_url="")["ok"] is False
+    assert llm_providers.validate_provider_config("custom", base_url="ftp://bad")["level"] == "error"
+    assert llm_providers.validate_provider_config("custom", base_url="http://localhost:1234/v1")["ok"] is True

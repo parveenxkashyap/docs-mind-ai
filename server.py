@@ -652,24 +652,56 @@ def chat(
 ) -> dict[str, Any]:
     question = req.question.strip()
     active_chunks = store.active_chunks(x_docmind_session, req.doc_filter)
-    if not active_chunks:
-        raise HTTPException(
-            status_code=400,
-            detail="No active sources selected. Upload a file or load the sample workspace first.",
-        )
-
-    scored = _bm25_search(question, active_chunks, k=req.top_k)
-    evidence = _make_evidence_list(scored, question, x_docmind_session)
 
     # Determine whether we should invoke a live LLM
     provider_id = (req.provider or "gemini").strip().lower()
     api_key = (req.api_key or "").strip() or None
+    base_url = (req.base_url or "").strip() or None
     use_live_llm = False
     if provider_id == "ollama":
-        # Try Ollama only if the caller explicitly chose Ollama and it responds
         use_live_llm = True
+    elif provider_id == "custom":
+        use_live_llm = bool(base_url)
     elif api_key:
         use_live_llm = True
+
+    if not active_chunks:
+        if not use_live_llm:
+            raise HTTPException(
+                status_code=400,
+                detail="Connect an API key (or configure a local/custom model) to start chatting without sources.",
+            )
+        try:
+            raw_answer = llm_providers.generate_text(
+                provider=provider_id,
+                model=req.model,
+                system_prompt="You are DocMind, a helpful and concise assistant.",
+                user_prompt=question,
+                api_key=api_key,
+                base_url=base_url,
+                temperature=0.3,
+                max_tokens=1500,
+            )
+            return {
+                "mode": req.mode,
+                "answer": raw_answer.strip(),
+                "citations": [],
+                "follow_ups": [],
+                "analysis": None,
+                "used_llm": True,
+                "provider": provider_id,
+                "model": req.model,
+            }
+        except llm_providers.LLMRequestError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=llm_providers.redact_secrets(rag_utils.sanitize_error_text(str(exc))),
+            ) from exc
+
+    scored = _bm25_search(question, active_chunks, k=req.top_k)
+    evidence = _make_evidence_list(scored, question, x_docmind_session)
 
     if not use_live_llm:
         # Check curated replay evidence match for sample questions

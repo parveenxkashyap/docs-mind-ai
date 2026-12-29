@@ -51,10 +51,10 @@ export function Composer({
             }}
             placeholder={
               activeCount === 0
-                ? 'Add a source to ask questions…'
+                ? 'Ask anything, or add sources to ground answers...'
                 : 'Ask a question about your sources…'
             }
-            disabled={disabled && activeCount === 0}
+            disabled={false}
             className="w-full min-h-[46px] max-h-[180px] resize-none bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-[21px] text-[#f7f8f8] placeholder:text-[#62666d] focus:outline-none disabled:opacity-60"
           />
 

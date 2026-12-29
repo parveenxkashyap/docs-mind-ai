@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Check, FileCode, FileText, Plus, Trash2, X } from 'lucide-react';
 import type { SourceDoc } from '../types/docmind';
 
@@ -10,7 +10,7 @@ interface SourcesPanelProps {
   uploadErrors: Array<{ file: string; error: string }>;
   onDismissError: (index: number) => void;
   onUpload: (files: File[]) => void;
-  onLoadSample: () => void;
+  onOpenAddSources: () => void;
   onToggleSource: (hash: string, active: boolean) => void;
   onToggleAll: (active: boolean) => void;
   onDeleteSource: (hash: string) => void;
@@ -27,7 +27,7 @@ export function SourcesPanel({
   uploadErrors,
   onDismissError,
   onUpload,
-  onLoadSample,
+  onOpenAddSources,
   onToggleSource,
   onToggleAll,
   onDeleteSource,
@@ -35,7 +35,6 @@ export function SourcesPanel({
   mobileOpen,
   onCloseMobile,
 }: SourcesPanelProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
   const handleFiles = (fileList: FileList | null) => {
@@ -92,20 +91,9 @@ export function SourcesPanel({
       </div>
 
       <div className="px-3 pb-2 shrink-0">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".pdf,.md,.markdown,.txt"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            handleFiles(e.target.files);
-            e.target.value = '';
-          }}
-        />
         <button
           type="button"
-          onClick={() => fileInputRef.current?.click()}
+          onClick={onOpenAddSources}
           className="w-full h-[40px] rounded-[6px] border border-dashed border-[rgba(255,255,255,0.12)] hover:border-[#5e6ad2] hover:bg-[rgba(94,106,210,0.05)] flex items-center justify-center gap-2 text-[12.5px] font-medium text-[#f7f8f8] transition-crisp"
         >
           <Plus className="w-3.5 h-3.5 text-[#8a8f98]" />
@@ -144,17 +132,10 @@ export function SourcesPanel({
 
       <div className="flex-1 overflow-y-auto px-2 py-1">
         {sources.length === 0 ? (
-          <div className="px-2.5 pt-4 space-y-3">
+          <div className="px-2.5 pt-4 space-y-2">
             <p className="text-[12px] leading-[18px] text-[#62666d]">
-              Add PDF, Markdown, or text files to ground your answers.
+              Upload PDF, Markdown, or TXT files—or paste notes—to ground answers with citations.
             </p>
-            <button
-              type="button"
-              onClick={onLoadSample}
-              className="h-[30px] px-3 rounded-[6px] border border-[rgba(255,255,255,0.07)] text-[12px] font-medium text-[#f7f8f8] hover:bg-[#1b1c1d] transition-crisp whitespace-nowrap"
-            >
-              Load sample workspace
-            </button>
           </div>
         ) : (
           <ul className="space-y-0.5">

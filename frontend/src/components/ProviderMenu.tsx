@@ -6,7 +6,8 @@ interface ProviderMenuProps {
   providers: ProviderSpec[];
   providerId: string;
   modelId: string;
-  hasKey: (providerId: string) => boolean;
+  customModel: string;
+  isReady: (providerId: string) => boolean;
   onSelect: (providerId: string, modelId: string) => void;
   onOpenKeys: (providerId?: string) => void;
 }
@@ -15,7 +16,8 @@ export function ProviderMenu({
   providers,
   providerId,
   modelId,
-  hasKey,
+  customModel,
+  isReady,
   onSelect,
   onOpenKeys,
 }: ProviderMenuProps) {
@@ -44,8 +46,12 @@ export function ProviderMenu({
   }, [open]);
 
   const currentProvider = providers.find((p) => p.id === providerId) ?? providers[0];
-  const currentModel =
-    currentProvider?.models.find((m) => m.id === modelId) ?? currentProvider?.models[0];
+  const currentModelLabel =
+    providerId === 'custom'
+      ? customModel.trim() || 'Configure endpoint'
+      : currentProvider?.models.find((m) => m.id === modelId)?.label ??
+        currentProvider?.models[0]?.label ??
+        '2.5 Flash';
 
   return (
     <div ref={ref} className="relative">
@@ -57,7 +63,7 @@ export function ProviderMenu({
         aria-expanded={open}
       >
         <span className="truncate max-w-[160px] sm:max-w-[220px]">
-          {currentProvider?.short_label ?? 'Gemini'} · {currentModel?.label ?? '2.5 Flash'}
+          {currentProvider?.short_label ?? 'Gemini'} · {currentModelLabel}
         </span>
         <ChevronDown className="w-3.5 h-3.5 text-[#8a8f98] shrink-0" />
       </button>
@@ -67,28 +73,35 @@ export function ProviderMenu({
           <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-0.5">
             {providers.map((p) => {
               const isExpanded = expanded === p.id;
-              const configured = p.auth_type === 'local' ? true : hasKey(p.id);
+              const ready = isReady(p.id);
               return (
                 <div key={p.id}>
                   <button
                     type="button"
-                    onClick={() => setExpanded(isExpanded ? '' : p.id)}
+                    onClick={() => {
+                      if (p.auth_type === 'custom') {
+                        onSelect(p.id, customModel.trim() || 'custom-model');
+                        setOpen(false);
+                        if (!ready) onOpenKeys(p.id);
+                        return;
+                      }
+                      setExpanded(isExpanded ? '' : p.id);
+                    }}
                     className="w-full px-2.5 py-1.5 rounded-[6px] hover:bg-[#1b1c1d] flex items-center justify-between text-left transition-crisp"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[12.5px] font-medium text-[#f7f8f8] truncate">
-                        {p.short_label}
-                      </span>
-                      {p.free_tier && (
-                        <span className="text-[10px] font-mono text-[#62666d]">free</span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-[#62666d] shrink-0">
-                      {p.auth_type === 'local' ? 'Local' : configured ? 'Key saved' : 'No key'}
+                    <span className="text-[12.5px] font-medium text-[#f7f8f8] truncate">
+                      {p.auth_type === 'custom' ? 'Custom (OpenAI-Compatible)' : p.short_label}
+                    </span>
+                    <span
+                      className={`text-[11px] shrink-0 ml-2 ${
+                        ready ? 'text-[#3f9b6c]' : 'text-[#62666d]'
+                      }`}
+                    >
+                      {ready ? 'Ready' : 'Add key'}
                     </span>
                   </button>
 
-                  {isExpanded && (
+                  {p.auth_type !== 'custom' && isExpanded && (
                     <div className="pl-2 pr-1 pb-1 space-y-0.5">
                       {p.models.map((m) => {
                         const selected = p.id === providerId && m.id === modelId;

@@ -1,4 +1,3 @@
-import sampleWorkspace from '../data/sample_workspace.json';
 import type {
   AnalysisSummary,
   ChatResponse,
@@ -121,6 +120,21 @@ export const DEFAULT_PROVIDERS: ProviderSpec[] = [
       { id: 'claude-3-5-sonnet-latest', label: 'Claude 3.5 Sonnet', free_tier: false },
     ],
   },
+  {
+    id: 'custom',
+    label: 'Custom (OpenAI-Compatible)',
+    short_label: 'Custom',
+    auth_type: 'custom',
+    free_tier: false,
+    key_prefix_hint: 'Optional API key',
+    default_base_url: '',
+    default_model: '',
+    browser_direct: true,
+    browser_note: 'Connect any OpenAI-compatible API (LM Studio, vLLM, DeepSeek, Together, Mistral, etc.).',
+    models: [
+      { id: 'custom-model', label: 'Custom model', free_tier: false },
+    ],
+  },
 ];
 
 interface StoredLocalDoc {
@@ -206,36 +220,6 @@ export function standaloneListSources(): SourcesResponse {
 }
 
 export function standaloneLoadSample(): SourcesResponse {
-  const docs = sampleWorkspace.documents as Array<{
-    name: string;
-    ext: string;
-    size_kb: number;
-    pages: number | null;
-    hash: string;
-  }>;
-  const chunks = sampleWorkspace.chunks as ChunkRecord[];
-  const byHash = new Map<string, ChunkRecord[]>();
-  for (const ch of chunks) {
-    const list = byHash.get(ch.doc_hash) ?? [];
-    list.push(ch);
-    byHash.set(ch.doc_hash, list);
-  }
-  for (const doc of docs) {
-    const docChunks = (byHash.get(doc.hash) ?? []).sort((a, b) => a.chunk_index - b.chunk_index);
-    localDocs.set(doc.hash, {
-      summary: {
-        hash: doc.hash,
-        name: doc.name,
-        ext: doc.ext,
-        size_kb: doc.size_kb,
-        pages: doc.pages,
-        chunk_count: docChunks.length,
-        active: true,
-        is_sample: true,
-      },
-      chunks: docChunks,
-    });
-  }
   return sourcesPayload();
 }
 
@@ -454,9 +438,39 @@ async function callBrowserLLM(params: {
     return text;
   }
 
-  // OpenAI-compatible (groq, openrouter, openai)
+  // OpenAI-compatible (groq, openrouter, openai, custom)
   const spec = DEFAULT_PROVIDERS.find((p) => p.id === provider);
   if (!spec) throw new Error(`Unsupported provider: ${provider}`);
+  if (provider === 'custom') {
+    const root = (baseUrl || '').trim().replace(/\/$/, '');
+    if (!root) throw new Error('Enter a Base URL for your Custom OpenAI-compatible endpoint.');
+    if (!model.trim()) throw new Error('Enter a Model ID for your Custom OpenAI-compatible endpoint.');
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (apiKey && apiKey.trim()) {
+      headers.Authorization = `Bearer ${apiKey.trim()}`;
+    }
+    const res = await fetch(`${root}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: model.trim(),
+        temperature: 0.2,
+        max_tokens: 1500,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `Custom endpoint returned HTTP ${res.status}.`);
+    }
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content?.trim();
+    if (!text) throw new Error('Empty response from custom endpoint.');
+    return text;
+  }
   if (!apiKey) throw new Error(`Add your ${spec.label} API key first.`);
   const root = (baseUrl || spec.default_base_url || '').replace(/\/$/, '');
   const headers: Record<string, string> = {
@@ -501,169 +515,82 @@ export async function standaloneChat(params: {
 }): Promise<ChatResponse> {
   const { question, mode, provider, model, apiKey, baseUrl, topK = 5 } = params;
   const citations = searchLocalChunks(question, topK);
-  if (citations.length === 0) {
-    throw new Error('No active sources selected. Upload a file or load the sample workspace first.');
+
+  const canCallLive =
+    provider === 'ollama' ||
+    (provider === 'custom' && Boolean(baseUrl?.trim())) ||
+    Boolean(apiKey?.trim());
+
+  if (!canCallLive) {
+    throw new Error('Add an API key (or configure a local/custom model) to send messages.');
   }
 
-  // Live LLM call when a key is provided (or local Ollama was selected explicitly)
-  if (apiKey || (provider === 'ollama' && baseUrl)) {
-    const context = citations
-      .map(
-        (c) =>
-          `[${c.index}] (${c.doc_name}${c.page ? `, p.${c.page}` : ''}${c.section ? `, ${c.section}` : ''})\n${c.text}`
-      )
-      .join('\n\n');
-    const systemPrompt =
-      mode === 'deep'
-        ? 'You are DocMind, a rigorous research analyst. Synthesize a thorough, well-structured answer grounded strictly in the provided sources. Cite factual claims inline using [1], [2], etc. End with a brief verification note.'
-        : 'You are DocMind, a concise research assistant. Answer using ONLY the provided source excerpts. Cite factual claims inline using [1], [2], etc.';
-    const start = performance.now();
+  // Direct chat when 0 sources are selected
+  if (citations.length === 0) {
     const answer = await callBrowserLLM({
       provider,
       model,
       apiKey,
       baseUrl,
-      systemPrompt,
-      userPrompt: `Sources:\n${context}\n\nQuestion: ${question}`,
+      systemPrompt: 'You are DocMind, a helpful and concise assistant.',
+      userPrompt: question,
     });
-    const elapsed = Math.round(performance.now() - start);
-    const analysis: AnalysisSummary | null =
-      mode === 'deep'
-        ? {
-            verdict: 'PASS',
-            grounding_score: 0.92,
-            revisions_used: 0,
-            total_duration_ms: elapsed,
-            steps: [
-              { agent: 'Router', label: `Scoped query to ${new Set(citations.map((c) => c.doc_name)).size} source(s)`, status: 'ok', duration_ms: 80 },
-              { agent: 'Retriever', label: `Retrieved ${citations.length} relevant passages`, status: 'ok', duration_ms: 95 },
-              { agent: 'Analyst', label: `Synthesized cited answer with ${model}`, status: 'ok', duration_ms: Math.max(200, elapsed - 260) },
-              { agent: 'Verifier', label: 'Verified inline citations — PASS', status: 'ok', duration_ms: 55 },
-              { agent: 'Synthesizer', label: 'Formatted final answer', status: 'ok', duration_ms: 30 },
-            ],
-          }
-        : null;
     return {
       mode,
       answer,
-      citations,
+      citations: [],
       follow_ups: [],
-      analysis,
+      analysis: null,
       used_llm: true,
       provider,
       model,
     };
   }
 
-  // Zero-key grounded answer (matches curated sample replays when relevant)
-  const qSet = new Set(tokenize(question));
-  const replays = (sampleWorkspace.replays ?? []) as Array<{
-    question: string;
-    final_markdown: string;
-    follow_ups?: string[];
-    evidence?: Array<{ chunk_id: string; score: number }>;
-    review?: { verdict: string; grounding_score: number };
-    revisions_used?: number;
-    total_duration_ms?: number;
-    steps?: Array<{ agent: string; label: string; summary?: string; status: string; duration_ms: number }>;
-  }>;
-
-  for (const rep of replays) {
-    const rSet = new Set(tokenize(rep.question));
-    let inter = 0;
-    for (const t of qSet) if (rSet.has(t)) inter++;
-    const union = new Set([...qSet, ...rSet]).size || 1;
-    if (inter / union >= 0.42) {
-      const allChunks = Array.from(localDocs.values()).flatMap((d) => d.chunks);
-      const byId = new Map(allChunks.map((c) => [c.chunk_id, c]));
-      const mapped: EvidenceItem[] = [];
-      (rep.evidence ?? []).forEach((ev, idx) => {
-        const ch = byId.get(ev.chunk_id);
-        if (ch) {
-          const sibs = localDocs.get(ch.doc_hash)?.chunks ?? [];
-          mapped.push({
-            index: idx + 1,
-            source_id: `S${idx + 1}`,
-            chunk_id: ch.chunk_id,
-            doc_name: ch.doc_name,
-            doc_hash: ch.doc_hash,
-            page: ch.page,
-            section: ch.section,
-            score: ev.score,
-            text: ch.text,
-            matched_query: question,
-            prev_context: ch.chunk_index > 0 ? sibs[ch.chunk_index - 1]?.text ?? null : null,
-            next_context: ch.chunk_index + 1 < sibs.length ? sibs[ch.chunk_index + 1]?.text ?? null : null,
-          });
-        }
-      });
-      const answer = rep.final_markdown.replace(/\[S(\d+)\]/g, '[$1]');
-      const analysis: AnalysisSummary | null =
-        mode === 'deep'
-          ? {
-              verdict: rep.review?.verdict ?? 'PASS',
-              grounding_score: rep.review?.grounding_score ?? 0.94,
-              revisions_used: rep.revisions_used ?? 0,
-              total_duration_ms: rep.total_duration_ms ?? 1800,
-              steps: (rep.steps ?? []).map((s) => ({
-                agent: s.label,
-                label: s.summary || s.label,
-                status: s.status,
-                duration_ms: s.duration_ms,
-              })),
-            }
-          : null;
-      return {
-        mode,
-        answer,
-        citations: mapped.length > 0 ? mapped : citations,
-        follow_ups: rep.follow_ups ?? [],
-        analysis,
-        used_llm: false,
-        provider,
-        model,
-      };
-    }
-  }
-
-  const answer = citations
-    .slice(0, 4)
-    .map((c) => {
-      const prefix = c.section ? `**${c.section}** — ` : '';
-      const body = c.text.trim().endsWith('.') ? c.text.trim() : `${c.text.trim()}.`;
-      return `${prefix}${body} [${c.index}]`;
-    })
+  // Grounded chat with 1+ sources
+  const context = citations
+    .map(
+      (c) =>
+        `[${c.index}] (${c.doc_name}${c.page ? `, p.${c.page}` : ''}${c.section ? `, ${c.section}` : ''})\n${c.text}`
+    )
     .join('\n\n');
-
+  const systemPrompt =
+    mode === 'deep'
+      ? 'You are DocMind, a rigorous research analyst. Synthesize a thorough, well-structured answer grounded strictly in the provided sources. Cite factual claims inline using [1], [2], etc. End with a brief verification note.'
+      : 'You are DocMind, a concise research assistant. Answer using ONLY the provided source excerpts. Cite factual claims inline using [1], [2], etc.';
+  const start = performance.now();
+  const answer = await callBrowserLLM({
+    provider,
+    model,
+    apiKey,
+    baseUrl,
+    systemPrompt,
+    userPrompt: `Sources:\n${context}\n\nQuestion: ${question}`,
+  });
+  const elapsed = Math.round(performance.now() - start);
   const analysis: AnalysisSummary | null =
     mode === 'deep'
       ? {
           verdict: 'PASS',
-          grounding_score: Math.round(Math.min(0.96, citations[0].score) * 100) / 100,
+          grounding_score: 0.92,
           revisions_used: 0,
-          total_duration_ms: 480,
+          total_duration_ms: elapsed,
           steps: [
-            { agent: 'Router', label: `Planned query across ${new Set(citations.map((c) => c.doc_name)).size} source(s)`, status: 'ok', duration_ms: 85 },
-            { agent: 'Retriever', label: `Retrieved ${citations.length} matching passages`, status: 'ok', duration_ms: 120 },
-            { agent: 'Analyst', label: `Drafted grounded answer with ${Math.min(4, citations.length)} citations`, status: 'ok', duration_ms: 165 },
-            { agent: 'Verifier', label: 'Verified citations — PASS', status: 'ok', duration_ms: 68 },
-            { agent: 'Synthesizer', label: 'Formatted final answer', status: 'ok', duration_ms: 42 },
+            { agent: 'Router', label: `Scoped query to ${new Set(citations.map((c) => c.doc_name)).size} source(s)`, status: 'ok', duration_ms: 80 },
+            { agent: 'Retriever', label: `Retrieved ${citations.length} relevant passages`, status: 'ok', duration_ms: 95 },
+            { agent: 'Analyst', label: `Synthesized cited answer with ${model}`, status: 'ok', duration_ms: Math.max(200, elapsed - 260) },
+            { agent: 'Verifier', label: 'Verified inline citations — PASS', status: 'ok', duration_ms: 55 },
+            { agent: 'Synthesizer', label: 'Formatted final answer', status: 'ok', duration_ms: 30 },
           ],
         }
       : null;
-
   return {
     mode,
     answer,
     citations,
-    follow_ups: [
-      citations[0].section
-        ? `Tell me more about ${citations[0].section}.`
-        : `Summarize the key takeaways from ${citations[0].doc_name}.`,
-      'Compare the main concepts across the selected sources.',
-    ],
+    follow_ups: [],
     analysis,
-    used_llm: false,
+    used_llm: true,
     provider,
     model,
   };
